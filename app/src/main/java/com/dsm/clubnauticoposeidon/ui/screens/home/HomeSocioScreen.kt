@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DirectionsBoat
 import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.RoomService
@@ -94,7 +95,8 @@ fun HomeSocioScreen(
     onNavigateToClima: () -> Unit = {},
     onNavigateToHistorial: () -> Unit = {},
     onNavigateToAsistente: () -> Unit = {},
-    onNavigateToReportarDanio: () -> Unit = {}
+    onNavigateToReportarDanio: () -> Unit = {},
+    onNavigateToReclamos: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var menuExpanded by remember { mutableStateOf(false) }
@@ -436,6 +438,16 @@ fun HomeSocioScreen(
                             descripcion = "Notifica incidencias",
                             icono = Icons.Default.Build,
                             onClick = onNavigateToReportarDanio
+                        )
+                    }
+
+                    // Tarjeta 6: Reclamos y Consultas
+                    item {
+                        MenuCardSocio(
+                            titulo = "Reclamos y Consultas",
+                            descripcion = "Envía consultas o quejas",
+                            icono = Icons.Default.Forum,
+                            onClick = onNavigateToReclamos
                         )
                     }
                 }
