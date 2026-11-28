@@ -75,11 +75,17 @@ class BajasLiquidacionesViewModel(
 
     private fun aplicarFiltros(
         lista: List<SolicitudBajaLiquidacion>,
-        estado: String?,
+        estadoFiltro: String?,
         query: String
     ): List<SolicitudBajaLiquidacion> {
         return lista.filter { s ->
-            val coincideEstado = (estado == null || s.estado == estado)
+            val eClean = s.estado.trim().lowercase()
+            val coincideEstado = when (estadoFiltro) {
+                null -> true
+                "aprobado", "finalizado_baja" -> eClean in setOf("aprobado", "finalizado", "finalizado_baja")
+                "pendiente_finanzas" -> eClean in setOf("pendiente_finanzas", "sin_deuda_pend_finanzas")
+                else -> eClean == estadoFiltro
+            }
             val queryLower = query.trim().lowercase()
             val coincideQuery = queryLower.isBlank() ||
                     s.socioNombre.lowercase().contains(queryLower) ||
@@ -206,7 +212,6 @@ class BajasLiquidacionesViewModel(
         viewModelScope.launch {
             try {
                 val (tieneDeuda, saldoPendiente) = repository.verificarDeudaSocio(solicitud.dni)
-                // Regla del flujo: Si tiene deuda -> "con_deuda" (bloquea pase). Si no tiene -> mantiene "pendiente_finanzas" con flag deudaVerificada = true (en cola para Finanzas)
                 val nuevoEstado = if (tieneDeuda) "con_deuda" else "pendiente_finanzas"
 
                 repository.actualizarEstadoDeuda(
@@ -221,7 +226,7 @@ class BajasLiquidacionesViewModel(
                             val saldoStr = String.format(Locale.US, "%.2f", saldoPendiente)
                             "Socio cuenta con deudas pendientes (S/ $saldoStr). Pase a Jefatura bloqueado."
                         } else {
-                            "Deudas verificadas: Sin saldo pendiente. Solicitud retenida en cola para Finanzas."
+                            "Deudas verificadas: Sin saldo pendiente. Solicitud en cola para Finanzas."
                         }
                         _uiState.update { it.copy(verificandoDeudaId = null, mensaje = msg) }
                     },

@@ -96,7 +96,7 @@ private val estadosFiltro = listOf(
     "pendiente_finanzas" to "Pend. Finanzas",
     "con_deuda" to "Con Deuda",
     "pendiente_jefatura" to "Pend. Jefatura",
-    "finalizado_baja" to "Baja Finalizada"
+    "aprobado" to "Baja Finalizada"
 )
 
 private val motivosSugeridos = listOf(
@@ -235,7 +235,14 @@ fun BajasLiquidacionesScreen(
                 }
 
                 items(estadosFiltro) { (clave, label) ->
-                    val cantidad = state.solicitudes.count { it.estado == clave }
+                    val cantidad = state.solicitudes.count { s ->
+                        val eClean = s.estado.trim().lowercase()
+                        when (clave) {
+                            "aprobado", "finalizado_baja" -> eClean in setOf("aprobado", "finalizado", "finalizado_baja")
+                            "pendiente_finanzas" -> eClean in setOf("pendiente_finanzas", "sin_deuda_pend_finanzas")
+                            else -> eClean == clave
+                        }
+                    }
                     FilterChip(
                         selected = state.filtroEstado == clave,
                         onClick = {
@@ -309,7 +316,7 @@ fun BajasLiquidacionesScreen(
         }
     }
 
-    // Diálogo de Registro de Nueva Baja
+    // Diálogo de Registro de Nueva Baja con Búsqueda Predictiva In-Line
     if (state.mostrarDialogoNuevaBaja) {
         RegistrarBajaDialog(
             state = state,
@@ -338,6 +345,8 @@ fun TarjetaBajaLiquidacion(
     verificando: Boolean,
     onVerificarDeudas: () -> Unit
 ) {
+    val estadoClean = solicitud.estado.trim().lowercase()
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Navy800),
@@ -360,30 +369,36 @@ fun TarjetaBajaLiquidacion(
                     modifier = Modifier.weight(1f)
                 )
 
-                // Badge de Estado con Icono de Material (Sin Emojis crudos)
+                // Badge de Estado unificado con Material Icons
                 val badgeInfo = when {
-                    solicitud.estado == "con_deuda" -> EstadoBadgeInfo(
+                    estadoClean in setOf("aprobado", "finalizado", "finalizado_baja") -> EstadoBadgeInfo(
+                        Color(0xFF1B4332),
+                        Color(0xFF4EBA6F),
+                        "BAJA FINALIZADA",
+                        Icons.Default.CheckCircle
+                    )
+                    estadoClean == "con_deuda" -> EstadoBadgeInfo(
                         Color(0xFF3A1C1C),
                         Color(0xFFE57373),
                         "CON DEUDA (S/ ${String.format(Locale.US, "%.2f", solicitud.saldoPendiente)})",
                         Icons.Default.Warning
                     )
-                    solicitud.estado == "pendiente_jefatura" -> EstadoBadgeInfo(
+                    estadoClean == "pendiente_jefatura" -> EstadoBadgeInfo(
                         Color(0xFF1B3A4B),
                         Color(0xFF81D4FA),
                         "SIN DEUDA · PEND. JEFATURA",
                         Icons.Default.Verified
                     )
-                    solicitud.deudaVerificada && solicitud.estado == "pendiente_finanzas" -> EstadoBadgeInfo(
+                    estadoClean == "observado" -> EstadoBadgeInfo(
+                        Color(0xFF3A1C1C),
+                        Color(0xFFE57373),
+                        "OBSERVADO POR JEFATURA",
+                        Icons.Default.Warning
+                    )
+                    solicitud.deudaVerificada && estadoClean in setOf("pendiente_finanzas", "sin_deuda_pend_finanzas") -> EstadoBadgeInfo(
                         Color(0xFF1B4332),
                         Color(0xFF4EBA6F),
                         "SIN DEUDA · ESPERANDO FINANZAS",
-                        Icons.Default.CheckCircle
-                    )
-                    solicitud.estado == "finalizado_baja" -> EstadoBadgeInfo(
-                        Color(0xFF1B4332),
-                        Color(0xFF4EBA6F),
-                        "BAJA REGISTRADA",
                         Icons.Default.CheckCircle
                     )
                     else -> EstadoBadgeInfo(
@@ -451,10 +466,11 @@ fun TarjetaBajaLiquidacion(
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            // Acción de verificación de deudas (solo se muestra cuando la solicitud está en verificación inicial)
+            val permiteVerificar = estadoClean == "pendiente_finanzas" && !solicitud.deudaVerificada
 
-            // Acción de verificación de deudas (Secretaría valida deudas antes de que Finanzas/Jefatura atiendan)
-            if (solicitud.estado != "finalizado_baja") {
+            if (permiteVerificar) {
+                Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
