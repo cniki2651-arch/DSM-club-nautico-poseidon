@@ -19,6 +19,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.dsm.clubnauticoposeidon.ui.screens.asistente.AsistenteNauticoScreen
 import com.dsm.clubnauticoposeidon.ui.screens.clima.ClimaDetalleScreen
+import com.dsm.clubnauticoposeidon.ui.screens.jefatura.ConformidadLiquidacionesScreen
 import com.dsm.clubnauticoposeidon.ui.screens.jefatura.GestionUsuariosScreen
 import com.dsm.clubnauticoposeidon.ui.screens.secretaria.BajasLiquidacionesScreen
 import com.dsm.clubnauticoposeidon.ui.screens.historial.HistorialTransitoScreen
@@ -393,6 +394,7 @@ fun NavigationWrapper(
                 onNavigateToAprobaciones = { navHostController.navigate("bandeja_aprobaciones") },
                 onNavigateToDashboard = { navHostController.navigate("dashboard_jefatura") },
                 onNavigateToGestionUsuarios = { navHostController.navigate("gestion_usuarios") },
+                onNavigateToLiquidaciones = { navHostController.navigate("conformidad_liquidaciones") },
                 onLogout = cerrarSesion
             )
         }
@@ -408,6 +410,11 @@ fun NavigationWrapper(
         }
         composable("gestion_usuarios") {
             GestionUsuariosScreen(
+                onBackClick = { navHostController.popBackStack() }
+            )
+        }
+        composable("conformidad_liquidaciones") {
+            ConformidadLiquidacionesScreen(
                 onBackClick = { navHostController.popBackStack() }
             )
         }
