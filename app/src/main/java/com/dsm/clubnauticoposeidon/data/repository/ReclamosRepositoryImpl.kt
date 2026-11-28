@@ -19,6 +19,9 @@ class ReclamosRepositoryImpl(
     override val currentUserId: String?
         get() = auth.currentUser?.uid
 
+    override val currentUserEmail: String?
+        get() = auth.currentUser?.email ?: auth.currentUser?.displayName
+
     override fun observarReclamosSocio(socioId: String): Flow<List<ReclamoConsulta>> = callbackFlow {
         if (socioId.isBlank()) {
             trySend(emptyList())
@@ -38,6 +41,21 @@ class ReclamosRepositoryImpl(
 
                 trySend(lista)
             }
+        awaitClose { listener.remove() }
+    }
+
+    override fun observarTodosReclamos(): Flow<List<ReclamoConsulta>> = callbackFlow {
+        val listener = ref.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                close(error)
+                return@addSnapshotListener
+            }
+            val lista = snapshot?.documents?.mapNotNull { doc ->
+                doc.toObject(ReclamoConsulta::class.java)?.copy(id = doc.id)
+            }?.sortedByDescending { it.fechaCreacion } ?: emptyList()
+
+            trySend(lista)
+        }
         awaitClose { listener.remove() }
     }
 
@@ -73,5 +91,23 @@ class ReclamosRepositoryImpl(
         } catch (_: Exception) {
             mapOf("nombreCompleto" to "Socio", "dni" to "", "correo" to (auth.currentUser?.email ?: ""))
         }
+    }
+
+    override suspend fun marcarEnRevision(id: String): Result<Unit> = runCatching {
+        require(id.isNotBlank()) { "ID de reclamo inválido" }
+        ref.document(id).update("estado", "en_revision").await()
+    }
+
+    override suspend fun responderReclamo(id: String, respuesta: String, atendidoPor: String): Result<Unit> = runCatching {
+        require(id.isNotBlank()) { "ID de reclamo inválido" }
+        require(respuesta.isNotBlank()) { "La respuesta de Secretaría no puede estar vacía" }
+
+        val updates = mapOf(
+            "estado" to "atendido",
+            "respuestaSecretaria" to respuesta.trim(),
+            "atendidoPor" to atendidoPor.ifBlank { currentUserEmail ?: "Secretaría" },
+            "fechaRespuesta" to System.currentTimeMillis()
+        )
+        ref.document(id).update(updates).await()
     }
 }
