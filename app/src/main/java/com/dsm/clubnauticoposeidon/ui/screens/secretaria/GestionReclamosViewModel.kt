@@ -20,7 +20,8 @@ data class GestionReclamosUiState(
     val isLoading: Boolean = true,
     val procesandoId: String? = null,
     val mensaje: String? = null,
-    val reclamoResponder: ReclamoConsulta? = null
+    val reclamoResponder: ReclamoConsulta? = null,
+    val ticketParaRevision: ReclamoConsulta? = null
 )
 
 class GestionReclamosViewModel(
@@ -93,6 +94,19 @@ class GestionReclamosViewModel(
 
     fun cerrarDialogoResponder() {
         _uiState.update { it.copy(reclamoResponder = null) }
+    }
+
+    fun abrirDialogoRevision(reclamo: ReclamoConsulta) {
+        _uiState.update { it.copy(ticketParaRevision = reclamo) }
+    }
+
+    fun cerrarDialogoRevision() {
+        _uiState.update { it.copy(ticketParaRevision = null) }
+    }
+
+    fun confirmarRevision(reclamo: ReclamoConsulta) {
+        _uiState.update { it.copy(ticketParaRevision = null) }
+        marcarEnRevision(reclamo.id)
     }
 
     fun mensajeMostrado() {
