@@ -29,11 +29,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.PriceCheck
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -100,6 +105,13 @@ private val motivosSugeridos = listOf(
     "Motivos personales",
     "Cambio de residencia",
     "Falta de tiempo"
+)
+
+private data class EstadoBadgeInfo(
+    val colorBg: Color,
+    val colorText: Color,
+    val texto: String,
+    val icono: ImageVector
 )
 
 private fun formatFecha(timestamp: Long): String {
@@ -297,7 +309,7 @@ fun BajasLiquidacionesScreen(
         }
     }
 
-    // Diálogo de Registro de Nueva Baja con Búsqueda Predictiva In-Line
+    // Diálogo de Registro de Nueva Baja
     if (state.mostrarDialogoNuevaBaja) {
         RegistrarBajaDialog(
             state = state,
@@ -348,41 +360,62 @@ fun TarjetaBajaLiquidacion(
                     modifier = Modifier.weight(1f)
                 )
 
-                // Badge del Estado
-                val (colorBg, colorText, textoEstado) = when (solicitud.estado) {
-                    "con_deuda" -> Triple(
+                // Badge de Estado con Icono de Material (Sin Emojis crudos)
+                val badgeInfo = when {
+                    solicitud.estado == "con_deuda" -> EstadoBadgeInfo(
                         Color(0xFF3A1C1C),
                         Color(0xFFE57373),
-                        "⚠️ CON DEUDA (S/ ${String.format(Locale.US, "%.2f", solicitud.saldoPendiente)})"
+                        "CON DEUDA (S/ ${String.format(Locale.US, "%.2f", solicitud.saldoPendiente)})",
+                        Icons.Default.Warning
                     )
-                    "pendiente_jefatura" -> Triple(
+                    solicitud.estado == "pendiente_jefatura" -> EstadoBadgeInfo(
                         Color(0xFF1B3A4B),
                         Color(0xFF81D4FA),
-                        "✅ SIN DEUDA - PEND. JEFATURA"
+                        "SIN DEUDA · PEND. JEFATURA",
+                        Icons.Default.Verified
                     )
-                    "finalizado_baja" -> Triple(
+                    solicitud.deudaVerificada && solicitud.estado == "pendiente_finanzas" -> EstadoBadgeInfo(
                         Color(0xFF1B4332),
                         Color(0xFF4EBA6F),
-                        "🏁 BAJA REGISTRADA"
+                        "SIN DEUDA · ESPERANDO FINANZAS",
+                        Icons.Default.CheckCircle
                     )
-                    else -> Triple(
+                    solicitud.estado == "finalizado_baja" -> EstadoBadgeInfo(
+                        Color(0xFF1B4332),
+                        Color(0xFF4EBA6F),
+                        "BAJA REGISTRADA",
+                        Icons.Default.CheckCircle
+                    )
+                    else -> EstadoBadgeInfo(
                         Navy700,
                         Gold500,
-                        "⏳ PENDIENTE FINANZAS"
+                        "PENDIENTE FINANZAS",
+                        Icons.Default.HourglassTop
                     )
                 }
 
                 Surface(
-                    color = colorBg,
+                    color = badgeInfo.colorBg,
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Text(
-                        text = textoEstado,
-                        color = colorText,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = badgeInfo.icono,
+                            contentDescription = null,
+                            tint = badgeInfo.colorText,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = badgeInfo.texto,
+                            color = badgeInfo.colorText,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
 
@@ -420,7 +453,7 @@ fun TarjetaBajaLiquidacion(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Acción de verificación de deudas
+            // Acción de verificación de deudas (Secretaría valida deudas antes de que Finanzas/Jefatura atiendan)
             if (solicitud.estado != "finalizado_baja") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -563,7 +596,7 @@ fun RegistrarBajaDialog(
                         }
                     }
                 } else {
-                    // Campo de búsqueda predictiva por Documento / Nombre con Sugerencias In-line
+                    // Campo de búsqueda predictiva por Documento / Nombre con Sugerencias In-Line
                     Column(modifier = Modifier.fillMaxWidth()) {
                         OutlinedTextField(
                             value = documentoInput,
