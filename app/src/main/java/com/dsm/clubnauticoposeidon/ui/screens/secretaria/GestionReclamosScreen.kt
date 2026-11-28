@@ -262,7 +262,7 @@ fun GestionReclamosScreen(
                             reclamo = reclamo,
                             procesando = state.procesandoId == reclamo.id,
                             onMarcarEnRevision = {
-                                viewModel.marcarEnRevision(reclamo.id)
+                                viewModel.abrirDialogoRevision(reclamo)
                             },
                             onResponder = {
                                 viewModel.abrirDialogoResponder(reclamo)
@@ -272,6 +272,19 @@ fun GestionReclamosScreen(
                 }
             }
         }
+    }
+
+    // Diálogo Modal de Confirmación de Paso a Revisión
+    val ticketRev = state.ticketParaRevision
+    if (ticketRev != null) {
+        ConfirmarRevisionDialog(
+            reclamo = ticketRev,
+            procesando = state.procesandoId == ticketRev.id,
+            onDismiss = { viewModel.cerrarDialogoRevision() },
+            onConfirmar = {
+                viewModel.confirmarRevision(ticketRev)
+            }
+        )
     }
 
     // Diálogo Modal para Responder Reclamo / Consulta
@@ -513,6 +526,107 @@ fun TarjetaGestionReclamo(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Responder", color = Navy900, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ConfirmarRevisionDialog(
+    reclamo: ReclamoConsulta,
+    procesando: Boolean,
+    onDismiss: () -> Unit,
+    onConfirmar: () -> Unit
+) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = { if (!procesando) onDismiss() }) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Navy900),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, Gold500.copy(alpha = 0.6f))
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.RateReview,
+                        contentDescription = null,
+                        tint = Gold500,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Confirmar Paso a Revisión",
+                        color = Gold500,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp
+                    )
+                }
+
+                Text(
+                    text = "Este ticket pasará al estado En Revisión para notificar al socio que su caso está siendo evaluado activamente por Secretaría.",
+                    color = Ink,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+
+                Surface(
+                    color = Navy800,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Navy700)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Socio: ${reclamo.socioNombre.ifBlank { "Sin nombre" }}",
+                            color = Ink,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Text(
+                            text = "Tipo: ${reclamo.tipo.uppercase()}  |  Categoría: ${reclamo.categoria}",
+                            color = Gold500,
+                            fontSize = 12.sp
+                        )
+                        Text(
+                            text = "Asunto: ${reclamo.asunto}",
+                            color = Muted,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        enabled = !procesando
+                    ) {
+                        Text("Cancelar", color = Color.White)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = onConfirmar,
+                        enabled = !procesando,
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold500),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        if (procesando) {
+                            CircularProgressIndicator(color = Navy900, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text("Sí, Marcar en Revisión", color = Navy900, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
