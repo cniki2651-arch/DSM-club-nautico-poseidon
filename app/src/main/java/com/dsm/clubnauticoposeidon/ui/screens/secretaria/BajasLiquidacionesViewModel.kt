@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.dsm.clubnauticoposeidon.data.repository.SecretariaBajasRepository
 import com.dsm.clubnauticoposeidon.data.repository.SecretariaBajasRepositoryImpl
 import com.dsm.clubnauticoposeidon.model.SolicitudBajaLiquidacion
+import com.dsm.clubnauticoposeidon.model.UsuarioGestion
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -22,7 +23,9 @@ data class BajasLiquidacionesUiState(
     val guardando: Boolean = false,
     val verificandoDeudaId: String? = null,
     val mensaje: String? = null,
-    val mostrarDialogoNuevaBaja: Boolean = false
+    val mostrarDialogoNuevaBaja: Boolean = false,
+    val sociosSugeridos: List<UsuarioGestion> = emptyList(),
+    val socioSeleccionado: UsuarioGestion? = null
 )
 
 class BajasLiquidacionesViewModel(
@@ -87,31 +90,72 @@ class BajasLiquidacionesViewModel(
     }
 
     fun abrirDialogoNuevaBaja() {
-        _uiState.update { it.copy(mostrarDialogoNuevaBaja = true) }
+        _uiState.update {
+            it.copy(
+                mostrarDialogoNuevaBaja = true,
+                socioSeleccionado = null,
+                sociosSugeridos = emptyList()
+            )
+        }
     }
 
     fun cerrarDialogo() {
-        _uiState.update { it.copy(mostrarDialogoNuevaBaja = false) }
+        _uiState.update {
+            it.copy(
+                mostrarDialogoNuevaBaja = false,
+                socioSeleccionado = null,
+                sociosSugeridos = emptyList()
+            )
+        }
     }
 
     fun mensajeMostrado() {
         _uiState.update { it.copy(mensaje = null) }
     }
 
-    fun registrarNuevaBaja(
-        dni: String,
-        nombre: String,
-        apellidos: String,
-        correo: String,
-        motivo: String,
-        observaciones: String
-    ) {
-        if (dni.length != 8 || !dni.all { it.isDigit() }) {
-            _uiState.update { it.copy(mensaje = "El DNI debe tener 8 dígitos numéricos") }
+    fun buscarSociosParaBaja(query: String) {
+        if (query.isBlank()) {
+            _uiState.update { it.copy(sociosSugeridos = emptyList()) }
             return
         }
-        if (nombre.isBlank() || apellidos.isBlank()) {
-            _uiState.update { it.copy(mensaje = "Ingresa el nombre y apellidos completos") }
+        viewModelScope.launch {
+            val lista = repository.buscarSocios(query)
+            _uiState.update { it.copy(sociosSugeridos = lista) }
+        }
+    }
+
+    fun seleccionarSocioParaBaja(socio: UsuarioGestion) {
+        _uiState.update {
+            it.copy(
+                socioSeleccionado = socio,
+                sociosSugeridos = emptyList()
+            )
+        }
+    }
+
+    fun limpiarSocioSeleccionado() {
+        _uiState.update {
+            it.copy(
+                socioSeleccionado = null,
+                sociosSugeridos = emptyList()
+            )
+        }
+    }
+
+    fun registrarNuevaBaja(
+        dni: String,
+        nombreCompleto: String,
+        correo: String,
+        motivo: String,
+        observaciones: String,
+        socioId: String = ""
+    ) {
+        if (dni.isBlank()) {
+            _uiState.update { it.copy(mensaje = "Ingresa el documento del socio (DNI / PASS / CE)") }
+            return
+        }
+        if (nombreCompleto.isBlank()) {
+            _uiState.update { it.copy(mensaje = "Ingresa el nombre del socio") }
             return
         }
         if (motivo.isBlank()) {
@@ -122,10 +166,10 @@ class BajasLiquidacionesViewModel(
         _uiState.update { it.copy(guardando = true) }
 
         viewModelScope.launch {
-            val nombreCompleto = "$nombre $apellidos".trim()
             val solicitud = SolicitudBajaLiquidacion(
+                socioId = socioId,
                 dni = dni.trim(),
-                socioNombre = nombreCompleto,
+                socioNombre = nombreCompleto.trim(),
                 correo = correo.trim().lowercase(),
                 motivo = motivo.trim(),
                 observaciones = observaciones.trim(),
@@ -138,6 +182,8 @@ class BajasLiquidacionesViewModel(
                         it.copy(
                             guardando = false,
                             mostrarDialogoNuevaBaja = false,
+                            socioSeleccionado = null,
+                            sociosSugeridos = emptyList(),
                             mensaje = "Solicitud de baja registrada y enviada a Finanzas"
                         )
                     }
