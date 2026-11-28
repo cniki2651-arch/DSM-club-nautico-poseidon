@@ -66,7 +66,8 @@ fun HomeSecretariaScreen(
     onNavigateToSolicitudes: () -> Unit,
     onLogout: () -> Unit,
     onNavigateToBajasLiquidaciones: () -> Unit = {},
-    onNavigateToAuditoriaSocios: () -> Unit = {}
+    onNavigateToAuditoriaSocios: () -> Unit = {},
+    onNavigateToGestionReclamos: () -> Unit = {}
 ) {
     val nombreSecretaria by viewModel.nombreSecretaria.collectAsState()
     val solicitudesPendientes by viewModel.solicitudesPendientes.collectAsState()
@@ -241,14 +242,14 @@ fun HomeSecretariaScreen(
                         )
                     }
 
-                    // Tarjeta 2: Gestión de Reclamos
+                    // Tarjeta 2: Gestión de Reclamos (Destacada en Dorado)
                     item {
                         MenuCardSecretaria(
                             titulo = "Gestión de Reclamos",
                             descripcion = "Atiende consultas y reportes de socios",
                             icono = Icons.Default.SupportAgent,
-                            destacado = false,
-                            onClick = { /* TODO: HU Mesa de Ayuda */ }
+                            destacado = true,
+                            onClick = onNavigateToGestionReclamos
                         )
                     }
 

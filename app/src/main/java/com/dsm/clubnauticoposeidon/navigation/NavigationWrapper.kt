@@ -23,6 +23,7 @@ import com.dsm.clubnauticoposeidon.ui.screens.jefatura.ConformidadLiquidacionesS
 import com.dsm.clubnauticoposeidon.ui.screens.jefatura.GestionUsuariosScreen
 import com.dsm.clubnauticoposeidon.ui.screens.secretaria.AuditoriaSociosScreen
 import com.dsm.clubnauticoposeidon.ui.screens.secretaria.BajasLiquidacionesScreen
+import com.dsm.clubnauticoposeidon.ui.screens.secretaria.GestionReclamosScreen
 import com.dsm.clubnauticoposeidon.ui.screens.Socios.MisReclamosScreen
 import com.dsm.clubnauticoposeidon.ui.screens.historial.HistorialTransitoScreen
 import com.dsm.clubnauticoposeidon.ui.screens.home.HomeOperacionesScreen
@@ -383,6 +384,7 @@ fun NavigationWrapper(
                 onNavigateToSolicitudes = { navHostController.navigate("bandeja_solicitudes") },
                 onNavigateToBajasLiquidaciones = { navHostController.navigate("bajas_liquidaciones") },
                 onNavigateToAuditoriaSocios = { navHostController.navigate("auditoria_socios") },
+                onNavigateToGestionReclamos = { navHostController.navigate("gestion_reclamos") },
                 onLogout = cerrarSesion
             )
         }
@@ -398,6 +400,11 @@ fun NavigationWrapper(
         }
         composable("auditoria_socios") {
             AuditoriaSociosScreen(
+                onBackClick = { navHostController.popBackStack() }
+            )
+        }
+        composable("gestion_reclamos") {
+            GestionReclamosScreen(
                 onBackClick = { navHostController.popBackStack() }
             )
         }
