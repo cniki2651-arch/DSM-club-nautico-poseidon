@@ -23,9 +23,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FactCheck
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -261,7 +261,7 @@ fun ConformidadLiquidacionesScreen(
                             solicitud = solicitud,
                             procesando = state.procesandoId == solicitud.id,
                             onDarConformidad = {
-                                viewModel.darConformidad(solicitud)
+                                viewModel.abrirDialogoConfirmar(solicitud)
                             },
                             onObservar = {
                                 viewModel.abrirDialogoObservar(solicitud)
@@ -271,6 +271,19 @@ fun ConformidadLiquidacionesScreen(
                 }
             }
         }
+    }
+
+    // Diálogo Modal de Confirmación de Conformidad
+    val solConf = state.solicitudAConfirmar
+    if (solConf != null) {
+        ConfirmarConformidadDialog(
+            solicitud = solConf,
+            procesando = state.procesandoId == solConf.id,
+            onDismiss = { viewModel.cerrarDialogoConfirmar() },
+            onConfirmar = {
+                viewModel.darConformidad(solConf)
+            }
+        )
     }
 
     // Diálogo de Observación de Liquidación
@@ -479,6 +492,128 @@ fun TarjetaConformidadLiquidacion(
             }
         }
     }
+}
+
+@Composable
+fun ConfirmarConformidadDialog(
+    solicitud: SolicitudBajaLiquidacion,
+    procesando: Boolean,
+    onDismiss: () -> Unit,
+    onConfirmar: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { if (!procesando) onDismiss() },
+        containerColor = Navy900,
+        shape = RoundedCornerShape(16.dp),
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.VerifiedUser,
+                    contentDescription = null,
+                    tint = Gold500,
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Confirmar Conformidad de Liquidación",
+                    color = Gold500,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Esta acción es definitiva. Al dar la conformidad final, el socio pasará oficialmente a estado de baja e inactivo en el club.",
+                    color = Ink,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+
+                // Resumen compacto del socio
+                Surface(
+                    color = Navy800,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Gold500.copy(alpha = 0.6f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = solicitud.socioNombre.ifBlank { "Socio DNI: ${solicitud.dni}" },
+                            color = Ink,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Text(
+                            text = "Documento: ${solicitud.dni}  |  ${solicitud.correo}",
+                            color = Muted,
+                            fontSize = 12.sp
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Estado de Deuda:",
+                                color = Muted,
+                                fontSize = 12.sp
+                            )
+                            Text(
+                                text = "Sin Deudas (S/ 0.00)",
+                                color = Color(0xFF4EBA6F),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Liquidación Final:",
+                                color = Muted,
+                                fontSize = 12.sp
+                            )
+                            Text(
+                                text = "S/ ${String.format(Locale.US, "%.2f", solicitud.montoLiquidacion)}",
+                                color = Gold500,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirmar,
+                enabled = !procesando,
+                colors = ButtonDefaults.buttonColors(containerColor = Gold500)
+            ) {
+                if (procesando) {
+                    CircularProgressIndicator(color = Navy900, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Text("Sí, Dar Conformidad", color = Navy900, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !procesando
+            ) {
+                Text("Cancelar", color = Color.White)
+            }
+        }
+    )
 }
 
 @Composable

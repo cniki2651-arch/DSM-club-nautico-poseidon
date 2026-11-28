@@ -20,7 +20,8 @@ data class ConformidadLiquidacionesUiState(
     val isLoading: Boolean = true,
     val procesandoId: String? = null,
     val mensaje: String? = null,
-    val solicitudObservar: SolicitudBajaLiquidacion? = null
+    val solicitudObservar: SolicitudBajaLiquidacion? = null,
+    val solicitudAConfirmar: SolicitudBajaLiquidacion? = null
 )
 
 class ConformidadLiquidacionesViewModel(
@@ -92,17 +93,34 @@ class ConformidadLiquidacionesViewModel(
         _uiState.update { it.copy(solicitudObservar = null) }
     }
 
+    fun abrirDialogoConfirmar(solicitud: SolicitudBajaLiquidacion) {
+        if (solicitud.tieneDeuda || solicitud.saldoPendiente > 0.0) {
+            _uiState.update { it.copy(mensaje = "Operación denegada: El socio registra deudas pendientes de pago.") }
+            return
+        }
+        _uiState.update { it.copy(solicitudAConfirmar = solicitud) }
+    }
+
+    fun cerrarDialogoConfirmar() {
+        _uiState.update { it.copy(solicitudAConfirmar = null) }
+    }
+
     fun mensajeMostrado() {
         _uiState.update { it.copy(mensaje = null) }
     }
 
     fun darConformidad(solicitud: SolicitudBajaLiquidacion, jefeEmailNombre: String = "") {
         if (solicitud.tieneDeuda || solicitud.saldoPendiente > 0.0) {
-            _uiState.update { it.copy(mensaje = "Operación denegada: El socio registra deudas pendientes de pago.") }
+            _uiState.update {
+                it.copy(
+                    solicitudAConfirmar = null,
+                    mensaje = "Operación denegada: El socio registra deudas pendientes de pago."
+                )
+            }
             return
         }
 
-        _uiState.update { it.copy(procesandoId = solicitud.id) }
+        _uiState.update { it.copy(procesandoId = solicitud.id, solicitudAConfirmar = null) }
 
         viewModelScope.launch {
             repository.darConformidadBaja(solicitud, jefeEmailNombre).fold(
