@@ -251,13 +251,13 @@ fun HomeSecretariaScreen(
                         )
                     }
 
-                    // Tarjeta 3: Bajas y Liquidaciones
+                    // Tarjeta 3: Bajas y Liquidaciones (Destacada en Dorado)
                     item {
                         MenuCardSecretaria(
                             titulo = "Bajas y Liquidaciones",
                             descripcion = "Procesa retiros y estados de cuenta",
                             icono = Icons.Default.MonetizationOn,
-                            destacado = false,
+                            destacado = true,
                             onClick = onNavigateToBajasLiquidaciones
                         )
                     }
