@@ -2,10 +2,12 @@ package com.dsm.clubnauticoposeidon.ui.screens.Socios
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,18 +28,17 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.RateReview
+import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -443,20 +444,17 @@ fun TarjetaReclamoSocio(reclamo: ReclamoConsulta) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NuevoReclamoDialog(
     guardando: Boolean,
     onDismiss: () -> Unit,
     onGuardar: (tipo: String, categoria: String, asunto: String, descripcion: String) -> Unit
 ) {
-    var tipoSeleccionado by remember { mutableStateOf(tiposReclamo[0]) }
+    var tipoSeleccionado by remember { mutableStateOf(tiposReclamo[0]) } // "Consulta" o "Reclamo"
     var categoriaSeleccionada by remember { mutableStateOf(categoriasReclamo[0]) }
     var asuntoInput by remember { mutableStateOf("") }
     var descripcionInput by remember { mutableStateOf("") }
-
-    var expandidoTipo by remember { mutableStateOf(false) }
-    var expandidoCat by remember { mutableStateOf(false) }
 
     val textFieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = Gold500,
@@ -469,112 +467,182 @@ fun NuevoReclamoDialog(
     AlertDialog(
         onDismissRequest = { if (!guardando) onDismiss() },
         containerColor = Navy900,
+        shape = RoundedCornerShape(16.dp),
         title = {
-            Text(
-                text = "Nueva Consulta o Reclamo",
-                color = Gold500,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp
-            )
+            Surface(
+                color = Color.Transparent,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Nueva Consulta o Reclamo",
+                        color = Gold500,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                    Surface(
+                        color = Gold500.copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = "Remitente: Socio Titular",
+                            color = Gold500,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
         },
         text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Surface(
+                color = Navy800,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, Gold500.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                // Selector de Tipo
-                ExposedDropdownMenuBox(
-                    expanded = expandidoTipo,
-                    onExpandedChange = { expandidoTipo = !expandidoTipo }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    OutlinedTextField(
-                        value = tipoSeleccionado,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Tipo", color = Muted) },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandidoTipo) },
-                        colors = textFieldColors,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor()
-                    )
-                    ExposedDropdownMenu(
-                        expanded = expandidoTipo,
-                        onDismissRequest = { expandidoTipo = false },
-                        modifier = Modifier.background(Navy800)
+                    // 1. Selector de Tipo (Cards lado a lado con iconos)
+                    Text("Tipo de Solicitud", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        tiposReclamo.forEach { t ->
-                            DropdownMenuItem(
-                                text = { Text(t, color = Ink) },
-                                onClick = {
-                                    tipoSeleccionado = t
-                                    expandidoTipo = false
-                                }
+                        val esConsulta = tipoSeleccionado == "Consulta"
+                        Card(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { tipoSeleccionado = "Consulta" },
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (esConsulta) Gold500.copy(alpha = 0.15f) else Navy900
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.5.dp, if (esConsulta) Gold500 else Navy700)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Help,
+                                    contentDescription = null,
+                                    tint = if (esConsulta) Gold500 else Muted,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Consulta",
+                                    color = if (esConsulta) Gold500 else Ink,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+
+                        val esReclamo = tipoSeleccionado == "Reclamo"
+                        Card(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { tipoSeleccionado = "Reclamo" },
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (esReclamo) Color(0xFFE57373).copy(alpha = 0.15f) else Navy900
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.5.dp, if (esReclamo) Color(0xFFE57373) else Navy700)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ReportProblem,
+                                    contentDescription = null,
+                                    tint = if (esReclamo) Color(0xFFE57373) else Muted,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Reclamo",
+                                    color = if (esReclamo) Color(0xFFE57373) else Ink,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+                    }
+
+                    // 2. Selector de Categoría (FlowRow de Chips)
+                    Text("Categoría del Asunto", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        categoriasReclamo.forEach { cat ->
+                            val seleccionado = categoriaSeleccionada == cat
+                            FilterChip(
+                                selected = seleccionado,
+                                onClick = { categoriaSeleccionada = cat },
+                                label = { Text(cat, fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Gold500,
+                                    selectedLabelColor = Navy900,
+                                    containerColor = Navy900,
+                                    labelColor = Ink
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    borderColor = if (seleccionado) Gold500 else Navy700,
+                                    borderWidth = 1.dp,
+                                    enabled = true,
+                                    selected = seleccionado
+                                )
                             )
                         }
                     }
-                }
 
-                // Selector de Categoría
-                ExposedDropdownMenuBox(
-                    expanded = expandidoCat,
-                    onExpandedChange = { expandidoCat = !expandidoCat }
-                ) {
+                    // 3. Asunto
                     OutlinedTextField(
-                        value = categoriaSeleccionada,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Categoría", color = Muted) },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandidoCat) },
+                        value = asuntoInput,
+                        onValueChange = { if (it.length <= 80) asuntoInput = it },
+                        label = { Text("Asunto", color = Muted) },
+                        placeholder = { Text("Breve resumen...", color = Muted.copy(alpha = 0.6f)) },
+                        singleLine = true,
                         colors = textFieldColors,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor()
+                        supportingText = { Text("${asuntoInput.length}/80", color = Muted, fontSize = 10.sp) },
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    ExposedDropdownMenu(
-                        expanded = expandidoCat,
-                        onDismissRequest = { expandidoCat = false },
-                        modifier = Modifier.background(Navy800)
-                    ) {
-                        categoriasReclamo.forEach { c ->
-                            DropdownMenuItem(
-                                text = { Text(c, color = Ink) },
-                                onClick = {
-                                    categoriaSeleccionada = c
-                                    expandidoCat = false
-                                }
-                            )
-                        }
-                    }
+
+                    // 4. Descripción Detallada
+                    OutlinedTextField(
+                        value = descripcionInput,
+                        onValueChange = { if (it.length <= 300) descripcionInput = it },
+                        label = { Text("Descripción Detallada", color = Muted) },
+                        placeholder = { Text("Explícanos los detalles de tu caso...", color = Muted.copy(alpha = 0.6f)) },
+                        colors = textFieldColors,
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        supportingText = { Text("${descripcionInput.length}/300", color = Muted, fontSize = 10.sp) }
+                    )
                 }
-
-                OutlinedTextField(
-                    value = asuntoInput,
-                    onValueChange = { asuntoInput = it },
-                    label = { Text("Asunto", color = Muted) },
-                    placeholder = { Text("Breve resumen de tu consulta...", color = Muted.copy(alpha = 0.6f)) },
-                    singleLine = true,
-                    colors = textFieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = descripcionInput,
-                    onValueChange = { descripcionInput = it },
-                    label = { Text("Descripción Detallada", color = Muted) },
-                    placeholder = { Text("Explícanos los detalles de tu caso...", color = Muted.copy(alpha = 0.6f)) },
-                    colors = textFieldColors,
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 3
-                )
             }
         },
         confirmButton = {
             Button(
                 onClick = { onGuardar(tipoSeleccionado, categoriaSeleccionada, asuntoInput, descripcionInput) },
-                enabled = !guardando,
+                enabled = !guardando && asuntoInput.isNotBlank() && descripcionInput.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = Gold500)
             ) {
                 if (guardando) {
