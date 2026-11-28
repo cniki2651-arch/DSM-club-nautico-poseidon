@@ -64,7 +64,8 @@ import java.util.Locale
 fun HomeSecretariaScreen(
     viewModel: HomeSecretariaViewModel = viewModel(),
     onNavigateToSolicitudes: () -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onNavigateToBajasLiquidaciones: () -> Unit = {}
 ) {
     val nombreSecretaria by viewModel.nombreSecretaria.collectAsState()
     val solicitudesPendientes by viewModel.solicitudesPendientes.collectAsState()
@@ -257,7 +258,7 @@ fun HomeSecretariaScreen(
                             descripcion = "Procesa retiros y estados de cuenta",
                             icono = Icons.Default.MonetizationOn,
                             destacado = false,
-                            onClick = { /* TODO: HU Liquidaciones */ }
+                            onClick = onNavigateToBajasLiquidaciones
                         )
                     }
 
