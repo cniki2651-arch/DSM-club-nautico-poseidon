@@ -80,7 +80,7 @@ import java.util.Locale
 
 private val filtrosEstadoSocio = listOf(
     "activo" to "Activos",
-    "en_baja" to "En Baja",
+    "en_baja" to "En Trámite",
     "dado_de_baja" to "Dados de Baja"
 )
 
@@ -202,8 +202,8 @@ fun AuditoriaSociosScreen(
                     val cantidad = state.socios.count { s ->
                         val eClean = s.estadoSocio.trim().lowercase()
                         when (clave) {
-                            "activo" -> (eClean == "activo" || eClean == "aprobado") && s.estadoBajaSolicitud != "aprobado" && s.estadoBajaSolicitud != "finalizado_baja"
-                            "en_baja" -> s.estadoBajaSolicitud in setOf("pendiente_finanzas", "con_deuda", "pendiente_jefatura")
+                            "activo" -> (eClean == "activo" || eClean == "aprobado") && !s.tieneTramiteBaja && s.estadoBajaSolicitud != "aprobado" && s.estadoBajaSolicitud != "finalizado_baja"
+                            "en_baja" -> s.tieneTramiteBaja
                             "dado_de_baja" -> eClean in setOf("baja", "inactivo") || s.estadoBajaSolicitud in setOf("aprobado", "finalizado_baja")
                             else -> true
                         }
@@ -306,10 +306,10 @@ fun TarjetaAuditoriaSocio(
             "DADO DE BAJA",
             Icons.Default.PersonOff
         )
-        socio.estadoBajaSolicitud in setOf("pendiente_finanzas", "con_deuda", "pendiente_jefatura") -> BadgeSocioInfo(
+        socio.tieneTramiteBaja -> BadgeSocioInfo(
             Color(0xFF3B2F1B),
             Gold500,
-            "EN TRÁMITE DE BAJA",
+            "ACTIVO · EN TRÁMITE",
             Icons.Default.HourglassTop
         )
         else -> BadgeSocioInfo(
