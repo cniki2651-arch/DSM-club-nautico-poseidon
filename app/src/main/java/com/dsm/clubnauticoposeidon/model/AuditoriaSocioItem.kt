@@ -11,6 +11,7 @@ data class AuditoriaSocioItem(
     val telefono: String = "",
     val estadoSocio: String = "activo", // "activo" | "baja" | "inactivo"
     val estadoBajaSolicitud: String? = null,
+    val tieneTramiteBaja: Boolean = false,
     val totalEmbarcaciones: Int = 0,
     val totalZarpes: Int = 0,
     val fechaRegistro: Long = 0L
