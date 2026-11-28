@@ -20,6 +20,7 @@ import androidx.navigation.navArgument
 import com.dsm.clubnauticoposeidon.ui.screens.asistente.AsistenteNauticoScreen
 import com.dsm.clubnauticoposeidon.ui.screens.clima.ClimaDetalleScreen
 import com.dsm.clubnauticoposeidon.ui.screens.jefatura.GestionUsuariosScreen
+import com.dsm.clubnauticoposeidon.ui.screens.secretaria.BajasLiquidacionesScreen
 import com.dsm.clubnauticoposeidon.ui.screens.historial.HistorialTransitoScreen
 import com.dsm.clubnauticoposeidon.ui.screens.home.HomeOperacionesScreen
 import com.dsm.clubnauticoposeidon.ui.screens.home.HomeSocioScreen
@@ -370,11 +371,17 @@ fun NavigationWrapper(
         composable("secretaria") {
             com.dsm.clubnauticoposeidon.ui.screens.secretaria.HomeSecretariaScreen(
                 onNavigateToSolicitudes = { navHostController.navigate("bandeja_solicitudes") },
+                onNavigateToBajasLiquidaciones = { navHostController.navigate("bajas_liquidaciones") },
                 onLogout = cerrarSesion
             )
         }
         composable("bandeja_solicitudes") {
             com.dsm.clubnauticoposeidon.ui.screens.secretaria.BandejaSecretariaScreen(
+                onBackClick = { navHostController.popBackStack() }
+            )
+        }
+        composable("bajas_liquidaciones") {
+            BajasLiquidacionesScreen(
                 onBackClick = { navHostController.popBackStack() }
             )
         }
