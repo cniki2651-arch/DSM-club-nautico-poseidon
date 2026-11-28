@@ -17,7 +17,9 @@ data class SolicitudBajaLiquidacion(
     var fechaSolicitud: Long = System.currentTimeMillis(),
     val estado: String = "pendiente_finanzas", // "pendiente_finanzas" | "con_deuda" | "pendiente_jefatura" | "finalizado_baja"
     val tieneDeuda: Boolean = false,
+    val deudaVerificada: Boolean = false,
     val saldoPendiente: Double = 0.0,
     val montoLiquidacion: Double = 0.0,
+    val validadoFinanzasPor: String = "",
     val observaciones: String = ""
 )
