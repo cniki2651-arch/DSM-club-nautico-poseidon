@@ -1,6 +1,7 @@
 package com.dsm.clubnauticoposeidon.data.repository
 
 import com.dsm.clubnauticoposeidon.model.SolicitudBajaLiquidacion
+import com.dsm.clubnauticoposeidon.model.UsuarioGestion
 import kotlinx.coroutines.flow.Flow
 
 interface SecretariaBajasRepository {
@@ -13,4 +14,5 @@ interface SecretariaBajasRepository {
         saldoPendiente: Double,
         nuevoEstado: String
     ): Result<Unit>
+    suspend fun buscarSocios(query: String): List<UsuarioGestion>
 }
