@@ -276,7 +276,7 @@ fun HomeJefaturaScreen(
                             titulo = "Conformidad de Liquidaciones",
                             descripcion = "Revisa y valida las liquidaciones presentadas por los socios",
                             icono = Icons.Default.FactCheck,
-                            destacado = false,
+                            destacado = true,
                             onClick = onNavigateToLiquidaciones
                         )
                     }
