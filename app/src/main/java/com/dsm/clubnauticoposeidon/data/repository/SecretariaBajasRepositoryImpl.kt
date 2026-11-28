@@ -1,6 +1,7 @@
 package com.dsm.clubnauticoposeidon.data.repository
 
 import com.dsm.clubnauticoposeidon.model.SolicitudBajaLiquidacion
+import com.dsm.clubnauticoposeidon.model.UsuarioGestion
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -78,5 +79,26 @@ class SecretariaBajasRepositoryImpl(
                 "estado" to nuevoEstado
             )
         ).await()
+    }
+
+    override suspend fun buscarSocios(query: String): List<UsuarioGestion> {
+        val q = query.trim().lowercase()
+        if (q.isBlank()) return emptyList()
+
+        return try {
+            val snapshot = usuariosRef.get().await()
+            snapshot.documents.mapNotNull { doc ->
+                val u = doc.toObject(UsuarioGestion::class.java)?.copy(id = doc.id)
+                u
+            }.filter { u ->
+                val esSocio = u.rol == "socio" || u.rol == "aprobado"
+                val coincideQuery = u.dni.lowercase().contains(q) ||
+                        u.nombreCompleto.lowercase().contains(q) ||
+                        u.correo.lowercase().contains(q)
+                esSocio && coincideQuery
+            }.take(5)
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 }
