@@ -3,6 +3,7 @@ package com.dsm.clubnauticoposeidon.ui.screens.secretaria
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,7 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonRemove
@@ -39,12 +40,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -297,7 +297,7 @@ fun BajasLiquidacionesScreen(
         }
     }
 
-    // Diálogo de Registro de Nueva Baja con Búsqueda Predictiva de Socio
+    // Diálogo de Registro de Nueva Baja con Búsqueda Predictiva In-Line
     if (state.mostrarDialogoNuevaBaja) {
         RegistrarBajaDialog(
             state = state,
@@ -563,8 +563,8 @@ fun RegistrarBajaDialog(
                         }
                     }
                 } else {
-                    // Campo de búsqueda predictiva por Documento / Nombre
-                    Box(modifier = Modifier.fillMaxWidth()) {
+                    // Campo de búsqueda predictiva por Documento / Nombre con Sugerencias In-line
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         OutlinedTextField(
                             value = documentoInput,
                             onValueChange = { input ->
@@ -582,25 +582,57 @@ fun RegistrarBajaDialog(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        DropdownMenu(
-                            expanded = expandedSugerencias && state.sociosSugeridos.isNotEmpty(),
-                            onDismissRequest = { expandedSugerencias = false },
-                            modifier = Modifier
-                                .fillMaxWidth(0.9f)
-                                .background(Navy800)
-                        ) {
-                            state.sociosSugeridos.forEach { socio ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text(socio.nombreCompleto, color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                            Text("Doc: ${socio.dni}  |  ${socio.correo}", color = Gold500, fontSize = 12.sp)
+                        // Contenedor de Sugerencias In-Line (Dentro del flujo de la tarjeta/diálogo)
+                        if (expandedSugerencias && state.sociosSugeridos.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Surface(
+                                color = Navy800,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, Gold500.copy(alpha = 0.4f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 180.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .verticalScroll(rememberScrollState())
+                                ) {
+                                    state.sociosSugeridos.forEach { socio ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    onSeleccionarSocio(socio)
+                                                    expandedSugerencias = false
+                                                }
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Person,
+                                                contentDescription = null,
+                                                tint = Gold500,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = socio.nombreCompleto,
+                                                    color = Ink,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp
+                                                )
+                                                Text(
+                                                    text = "Doc: ${socio.dni}  |  ${socio.correo}",
+                                                    color = Gold500,
+                                                    fontSize = 11.sp
+                                                )
+                                            }
                                         }
-                                    },
-                                    onClick = {
-                                        onSeleccionarSocio(socio)
+                                        HorizontalDivider(color = Navy700, thickness = 0.5.dp)
                                     }
-                                )
+                                }
                             }
                         }
                     }
