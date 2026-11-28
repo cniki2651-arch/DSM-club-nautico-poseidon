@@ -70,7 +70,8 @@ fun HomeJefaturaScreen(
     onNavigateToAprobaciones: () -> Unit,
     onLogout: () -> Unit,
     onNavigateToDashboard: () -> Unit = {},
-    onNavigateToGestionUsuarios: () -> Unit = {}
+    onNavigateToGestionUsuarios: () -> Unit = {},
+    onNavigateToLiquidaciones: () -> Unit = {}
 ) {
     val nombreJefe by viewModel.nombreJefe.collectAsState()
     val aprobacionesPendientes by viewModel.aprobacionesPendientes.collectAsState()
@@ -276,7 +277,7 @@ fun HomeJefaturaScreen(
                             descripcion = "Revisa y valida las liquidaciones presentadas por los socios",
                             icono = Icons.Default.FactCheck,
                             destacado = false,
-                            onClick = { /* TODO: Módulo Liquidaciones */ }
+                            onClick = onNavigateToLiquidaciones
                         )
                     }
 
