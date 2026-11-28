@@ -11,6 +11,7 @@ interface SecretariaBajasRepository {
     suspend fun actualizarEstadoDeuda(
         solicitudId: String,
         tieneDeuda: Boolean,
+        deudaVerificada: Boolean,
         saldoPendiente: Double,
         nuevoEstado: String
     ): Result<Unit>
