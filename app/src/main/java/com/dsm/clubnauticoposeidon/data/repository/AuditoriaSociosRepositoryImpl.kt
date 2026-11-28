@@ -22,13 +22,11 @@ class AuditoriaSociosRepositoryImpl(
     private val bajasRef = db.collection("bajas_liquidaciones")
 
     override fun observarSociosAuditables(): Flow<List<AuditoriaSocioItem>> = callbackFlow {
-        val listener = usuariosRef.addSnapshotListener { snapshot, error ->
-            if (error != null) {
-                close(error)
-                return@addSnapshotListener
-            }
+        var usuariosDocs = emptyList<com.google.firebase.firestore.DocumentSnapshot>()
+        var bajasList = emptyList<SolicitudBajaLiquidacion>()
 
-            val lista = snapshot?.documents?.mapNotNull { doc ->
+        fun procesarYEnviar() {
+            val lista = usuariosDocs.mapNotNull { doc ->
                 val rol = doc.getString("rol")?.trim()?.lowercase() ?: ""
                 val esSocio = rol == "socio" || rol == "aprobado"
                 if (!esSocio) return@mapNotNull null
@@ -43,20 +41,56 @@ class AuditoriaSociosRepositoryImpl(
                 val estadoSocio = doc.getString("estado") ?: "activo"
                 val fechaReg = doc.getLong("fechaRegistro") ?: System.currentTimeMillis()
 
+                // Buscar solicitud de baja relacionada para este socio
+                val bajaRelacionada = bajasList.find { b ->
+                    (b.socioId.isNotBlank() && b.socioId == id) ||
+                            (b.dni.isNotBlank() && b.dni == dni) ||
+                            (b.correo.isNotBlank() && b.correo.lowercase() == correo.lowercase())
+                }
+
+                val estadoBaja = bajaRelacionada?.estado?.trim()?.lowercase()
+                val esBajaFinalizada = estadoBaja in setOf("aprobado", "finalizado", "finalizado_baja")
+                val tieneTratamiento = estadoBaja != null && !esBajaFinalizada && estadoSocio !in setOf("baja", "inactivo")
+
                 AuditoriaSocioItem(
                     socioId = id,
                     nombreCompleto = nombreCompleto,
                     dni = dni,
                     correo = correo,
                     telefono = telefono,
-                    estadoSocio = estadoSocio,
+                    estadoSocio = if (esBajaFinalizada) "baja" else estadoSocio,
+                    estadoBajaSolicitud = estadoBaja,
+                    tieneTramiteBaja = tieneTratamiento,
                     fechaRegistro = fechaReg
                 )
-            } ?: emptyList()
-
+            }
             trySend(lista)
         }
-        awaitClose { listener.remove() }
+
+        val listenerUsuarios = usuariosRef.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                close(error)
+                return@addSnapshotListener
+            }
+            usuariosDocs = snapshot?.documents ?: emptyList()
+            procesarYEnviar()
+        }
+
+        val listenerBajas = bajasRef.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                close(error)
+                return@addSnapshotListener
+            }
+            bajasList = snapshot?.documents?.mapNotNull { doc ->
+                doc.toObject(SolicitudBajaLiquidacion::class.java)?.copy(id = doc.id)
+            } ?: emptyList()
+            procesarYEnviar()
+        }
+
+        awaitClose {
+            listenerUsuarios.remove()
+            listenerBajas.remove()
+        }
     }
 
     override suspend fun cargarExpedienteSocio(socioItem: AuditoriaSocioItem): Result<DetalleAuditoriaSocio> = runCatching {
