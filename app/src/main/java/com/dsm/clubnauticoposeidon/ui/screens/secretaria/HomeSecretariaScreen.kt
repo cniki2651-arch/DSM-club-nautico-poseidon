@@ -65,7 +65,8 @@ fun HomeSecretariaScreen(
     viewModel: HomeSecretariaViewModel = viewModel(),
     onNavigateToSolicitudes: () -> Unit,
     onLogout: () -> Unit,
-    onNavigateToBajasLiquidaciones: () -> Unit = {}
+    onNavigateToBajasLiquidaciones: () -> Unit = {},
+    onNavigateToAuditoriaSocios: () -> Unit = {}
 ) {
     val nombreSecretaria by viewModel.nombreSecretaria.collectAsState()
     val solicitudesPendientes by viewModel.solicitudesPendientes.collectAsState()
@@ -262,14 +263,14 @@ fun HomeSecretariaScreen(
                         )
                     }
 
-                    // Tarjeta 4: Auditoría de Socios
+                    // Tarjeta 4: Auditoría de Socios (Destacada en Dorado)
                     item {
                         MenuCardSecretaria(
                             titulo = "Auditoría de Socios",
                             descripcion = "Consulta el historial de miembros",
                             icono = Icons.AutoMirrored.Filled.ManageSearch,
-                            destacado = false,
-                            onClick = { /* TODO: HU Buscador general */ }
+                            destacado = true,
+                            onClick = onNavigateToAuditoriaSocios
                         )
                     }
                 }
