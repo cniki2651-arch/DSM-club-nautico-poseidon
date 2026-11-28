@@ -40,10 +40,12 @@ class SecretariaBajasRepositoryImpl(
             "correo" to solicitud.correo.trim().lowercase(),
             "motivo" to solicitud.motivo,
             "fechaSolicitud" to if (solicitud.fechaSolicitud > 0) solicitud.fechaSolicitud else System.currentTimeMillis(),
-            "estado" to "pendiente_finanzas", // Regla del flujo: NUNCA se da de baja definitiva en este paso
+            "estado" to "pendiente_finanzas",
             "tieneDeuda" to solicitud.tieneDeuda,
+            "deudaVerificada" to solicitud.deudaVerificada,
             "saldoPendiente" to solicitud.saldoPendiente,
             "montoLiquidacion" to solicitud.montoLiquidacion,
+            "validadoFinanzasPor" to solicitud.validadoFinanzasPor,
             "observaciones" to solicitud.observaciones
         )
         docRef.set(datos).await()
@@ -69,12 +71,14 @@ class SecretariaBajasRepositoryImpl(
     override suspend fun actualizarEstadoDeuda(
         solicitudId: String,
         tieneDeuda: Boolean,
+        deudaVerificada: Boolean,
         saldoPendiente: Double,
         nuevoEstado: String
     ): Result<Unit> = runCatching {
         bajasRef.document(solicitudId).update(
             mapOf(
                 "tieneDeuda" to tieneDeuda,
+                "deudaVerificada" to deudaVerificada,
                 "saldoPendiente" to saldoPendiente,
                 "estado" to nuevoEstado
             )
