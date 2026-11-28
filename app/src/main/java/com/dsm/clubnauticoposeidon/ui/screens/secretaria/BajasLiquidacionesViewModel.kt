@@ -173,7 +173,7 @@ class BajasLiquidacionesViewModel(
                 correo = correo.trim().lowercase(),
                 motivo = motivo.trim(),
                 observaciones = observaciones.trim(),
-                estado = "pendiente_finanzas" // Regla del flujo: inicio en pendiente de revisión de finanzas
+                estado = "pendiente_finanzas" // Flujo: inicio en pendiente de revisión de Finanzas
             )
 
             repository.crearSolicitudBaja(solicitud).fold(
@@ -206,20 +206,22 @@ class BajasLiquidacionesViewModel(
         viewModelScope.launch {
             try {
                 val (tieneDeuda, saldoPendiente) = repository.verificarDeudaSocio(solicitud.dni)
-                val nuevoEstado = if (tieneDeuda) "con_deuda" else "pendiente_jefatura"
+                // Regla del flujo: Si tiene deuda -> "con_deuda" (bloquea pase). Si no tiene -> mantiene "pendiente_finanzas" con flag deudaVerificada = true (en cola para Finanzas)
+                val nuevoEstado = if (tieneDeuda) "con_deuda" else "pendiente_finanzas"
 
                 repository.actualizarEstadoDeuda(
                     solicitudId = solicitud.id,
                     tieneDeuda = tieneDeuda,
-                    saldoPendiente = saldoPendiente,
+                    deudaVerificada = !tieneDeuda,
+                    saldoPendiente = if (tieneDeuda) saldoPendiente else 0.0,
                     nuevoEstado = nuevoEstado
                 ).fold(
                     onSuccess = {
-                        val saldoStr = String.format(Locale.US, "%.2f", saldoPendiente)
                         val msg = if (tieneDeuda) {
+                            val saldoStr = String.format(Locale.US, "%.2f", saldoPendiente)
                             "Socio cuenta con deudas pendientes (S/ $saldoStr). Pase a Jefatura bloqueado."
                         } else {
-                            "Sin deudas pendientes. Solicitud habilitada y enviada a Jefatura."
+                            "Deudas verificadas: Sin saldo pendiente. Solicitud retenida en cola para Finanzas."
                         }
                         _uiState.update { it.copy(verificandoDeudaId = null, mensaje = msg) }
                     },
