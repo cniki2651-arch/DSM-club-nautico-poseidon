@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,12 +20,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.MonetizationOn
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.PriceCheck
 import androidx.compose.material.icons.filled.Search
@@ -33,12 +39,16 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -66,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dsm.clubnauticoposeidon.model.SolicitudBajaLiquidacion
+import com.dsm.clubnauticoposeidon.model.UsuarioGestion
 import com.dsm.clubnauticoposeidon.ui.theme.Gold500
 import com.dsm.clubnauticoposeidon.ui.theme.Ink
 import com.dsm.clubnauticoposeidon.ui.theme.Muted
@@ -81,6 +92,14 @@ private val estadosFiltro = listOf(
     "con_deuda" to "Con Deuda",
     "pendiente_jefatura" to "Pend. Jefatura",
     "finalizado_baja" to "Baja Finalizada"
+)
+
+private val motivosSugeridos = listOf(
+    "Venta de embarcación",
+    "Traslado de ciudad",
+    "Motivos personales",
+    "Cambio de residencia",
+    "Falta de tiempo"
 )
 
 private fun formatFecha(timestamp: Long): String {
@@ -278,13 +297,24 @@ fun BajasLiquidacionesScreen(
         }
     }
 
-    // Diálogo de Registro de Nueva Baja
+    // Diálogo de Registro de Nueva Baja con Búsqueda Predictiva de Socio
     if (state.mostrarDialogoNuevaBaja) {
         RegistrarBajaDialog(
+            state = state,
             guardando = state.guardando,
             onDismiss = { viewModel.cerrarDialogo() },
-            onGuardar = { dni, nombre, apellidos, correo, motivo, observaciones ->
-                viewModel.registrarNuevaBaja(dni, nombre, apellidos, correo, motivo, observaciones)
+            onBuscarSocio = { query -> viewModel.buscarSociosParaBaja(query) },
+            onSeleccionarSocio = { socio -> viewModel.seleccionarSocioParaBaja(socio) },
+            onLimpiarSocio = { viewModel.limpiarSocioSeleccionado() },
+            onGuardar = { dni, nombreCompleto, correo, motivo, observaciones, socioId ->
+                viewModel.registrarNuevaBaja(
+                    dni = dni,
+                    nombreCompleto = nombreCompleto,
+                    correo = correo,
+                    motivo = motivo,
+                    observaciones = observaciones,
+                    socioId = socioId
+                )
             }
         )
     }
@@ -311,7 +341,7 @@ fun TarjetaBajaLiquidacion(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = solicitud.socioNombre.ifBlank { "Socio DNI: ${solicitud.dni}" },
+                    text = solicitud.socioNombre.ifBlank { "Socio Doc: ${solicitud.dni}" },
                     color = Ink,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
@@ -359,7 +389,7 @@ fun TarjetaBajaLiquidacion(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = "DNI: ${solicitud.dni}  |  Correo: ${solicitud.correo}",
+                text = "Documento: ${solicitud.dni}  |  Correo: ${solicitud.correo}",
                 color = Muted,
                 fontSize = 13.sp
             )
@@ -390,7 +420,7 @@ fun TarjetaBajaLiquidacion(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Acción de verificación de deudas (Regla: Secretaría valida antes de pasar a Jefatura)
+            // Acción de verificación de deudas
             if (solicitud.estado != "finalizado_baja") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -428,18 +458,36 @@ fun TarjetaBajaLiquidacion(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun RegistrarBajaDialog(
+    state: BajasLiquidacionesUiState,
     guardando: Boolean,
     onDismiss: () -> Unit,
-    onGuardar: (dni: String, nombre: String, apellidos: String, correo: String, motivo: String, observaciones: String) -> Unit
+    onBuscarSocio: (String) -> Unit,
+    onSeleccionarSocio: (UsuarioGestion) -> Unit,
+    onLimpiarSocio: () -> Unit,
+    onGuardar: (dni: String, nombreCompleto: String, correo: String, motivo: String, observaciones: String, socioId: String) -> Unit
 ) {
-    var dni by remember { mutableStateOf("") }
-    var nombre by remember { mutableStateOf("") }
-    var apellidos by remember { mutableStateOf("") }
-    var correo by remember { mutableStateOf("") }
-    var motivo by remember { mutableStateOf("") }
-    var observaciones by remember { mutableStateOf("") }
+    val socioSel = state.socioSeleccionado
+
+    var documentoInput by remember { mutableStateOf(socioSel?.dni ?: "") }
+    var nombreCompletoInput by remember { mutableStateOf(socioSel?.nombreCompleto ?: "") }
+    var correoInput by remember { mutableStateOf(socioSel?.correo ?: "") }
+    var motivoInput by remember { mutableStateOf("") }
+    var observacionesInput by remember { mutableStateOf("") }
+
+    var expandedSugerencias by remember { mutableStateOf(false) }
+
+    // Sincronizar si cambia el socio seleccionado
+    LaunchedEffect(socioSel) {
+        if (socioSel != null) {
+            documentoInput = socioSel.dni
+            nombreCompletoInput = socioSel.nombreCompleto
+            correoInput = socioSel.correo
+            expandedSugerencias = false
+        }
+    }
 
     val textFieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = Gold500,
@@ -461,38 +509,117 @@ fun RegistrarBajaDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Card Informativa cuando el socio está seleccionado
+                if (socioSel != null) {
+                    Surface(
+                        color = Gold500.copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Gold500)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Person,
+                                    contentDescription = null,
+                                    tint = Gold500,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(socioSel.nombreCompleto, color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text("Doc: ${socioSel.dni}  |  ${socioSel.correo}", color = Muted, fontSize = 12.sp)
+                                }
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    onLimpiarSocio()
+                                    documentoInput = ""
+                                    nombreCompletoInput = ""
+                                    correoInput = ""
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Cambiar socio",
+                                    tint = Gold500
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    // Campo de búsqueda predictiva por Documento / Nombre
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = documentoInput,
+                            onValueChange = { input ->
+                                documentoInput = input
+                                onBuscarSocio(input)
+                                expandedSugerencias = input.isNotBlank()
+                            },
+                            label = { Text("Documento del Socio (DNI / PASS / CE)", color = Muted) },
+                            placeholder = { Text("Escribe DNI, CE o Nombre...", color = Muted.copy(alpha = 0.6f)) },
+                            trailingIcon = {
+                                Icon(Icons.Default.Search, contentDescription = null, tint = Gold500)
+                            },
+                            colors = textFieldColors,
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        DropdownMenu(
+                            expanded = expandedSugerencias && state.sociosSugeridos.isNotEmpty(),
+                            onDismissRequest = { expandedSugerencias = false },
+                            modifier = Modifier
+                                .fillMaxWidth(0.9f)
+                                .background(Navy800)
+                        ) {
+                            state.sociosSugeridos.forEach { socio ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(socio.nombreCompleto, color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                            Text("Doc: ${socio.dni}  |  ${socio.correo}", color = Gold500, fontSize = 12.sp)
+                                        }
+                                    },
+                                    onClick = {
+                                        onSeleccionarSocio(socio)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
                 OutlinedTextField(
-                    value = dni,
-                    onValueChange = { dni = it.filter { c -> c.isDigit() }.take(8) },
-                    label = { Text("DNI del Socio (8 dígitos)", color = Muted) },
+                    value = nombreCompletoInput,
+                    onValueChange = { nombreCompletoInput = it },
+                    readOnly = socioSel != null,
+                    label = { Text("Nombres y Apellidos", color = Muted) },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     colors = textFieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 OutlinedTextField(
-                    value = nombre,
-                    onValueChange = { nombre = it },
-                    label = { Text("Nombres", color = Muted) },
-                    singleLine = true,
-                    colors = textFieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = apellidos,
-                    onValueChange = { apellidos = it },
-                    label = { Text("Apellidos", color = Muted) },
-                    singleLine = true,
-                    colors = textFieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = correo,
-                    onValueChange = { correo = it },
+                    value = correoInput,
+                    onValueChange = { correoInput = it },
+                    readOnly = socioSel != null,
                     label = { Text("Correo Electrónico", color = Muted) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -500,20 +627,52 @@ fun RegistrarBajaDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                OutlinedTextField(
-                    value = motivo,
-                    onValueChange = { motivo = it },
-                    label = { Text("Motivo de Retiro / Baja", color = Muted) },
-                    placeholder = { Text("Ej: Traslado de ciudad / Venta de embarcación", color = Muted.copy(alpha = 0.6f)) },
-                    colors = textFieldColors,
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 2
-                )
+                // Motivo de Retiro con Chips Sugeridos
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = motivoInput,
+                        onValueChange = { motivoInput = it },
+                        label = { Text("Motivo de Retiro / Baja", color = Muted) },
+                        placeholder = { Text("Selecciona un motivo rápido o detalla la causa...", color = Muted.copy(alpha = 0.6f)) },
+                        colors = textFieldColors,
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text("Sugerencias de motivo:", color = Muted, fontSize = 11.sp)
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        motivosSugeridos.forEach { sug ->
+                            InputChip(
+                                selected = motivoInput == sug,
+                                onClick = { motivoInput = sug },
+                                label = { Text(sug, color = Ink, fontSize = 11.sp) },
+                                colors = InputChipDefaults.inputChipColors(
+                                    containerColor = Navy800,
+                                    labelColor = Ink
+                                ),
+                                border = InputChipDefaults.inputChipBorder(
+                                    borderColor = if (motivoInput == sug) Gold500 else Muted,
+                                    borderWidth = 1.dp,
+                                    enabled = true,
+                                    selected = motivoInput == sug
+                                )
+                            )
+                        }
+                    }
+                }
 
                 OutlinedTextField(
-                    value = observaciones,
-                    onValueChange = { observaciones = it },
-                    label = { Text("Observaciones (Opcional)", color = Muted) },
+                    value = observacionesInput,
+                    onValueChange = { observacionesInput = it },
+                    label = { Text("Observaciones Adicionales (Opcional)", color = Muted) },
                     colors = textFieldColors,
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2
@@ -522,7 +681,16 @@ fun RegistrarBajaDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onGuardar(dni, nombre, apellidos, correo, motivo, observaciones) },
+                onClick = {
+                    onGuardar(
+                        documentoInput,
+                        nombreCompletoInput,
+                        correoInput,
+                        motivoInput,
+                        observacionesInput,
+                        socioSel?.id ?: ""
+                    )
+                },
                 enabled = !guardando,
                 colors = ButtonDefaults.buttonColors(containerColor = Gold500)
             ) {
