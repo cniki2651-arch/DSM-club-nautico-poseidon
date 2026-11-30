@@ -35,8 +35,7 @@ fun poblarBaseDeDatos(context: Context) {
         hashMapOf("modulo" to "suministros", "categoria" to "Consumibles", "nombre" to "Agua Potable (Galones)", "precio" to 8.00, "descripcion" to "Recarga directa al tanque.", "disponible" to true),
         hashMapOf("modulo" to "suministros", "categoria" to "Combustible", "nombre" to "Balón de Gas (10kg)", "precio" to 50.00, "descripcion" to "Gas propano.", "disponible" to true),
 
-        // Asistencia
-        hashMapOf("modulo" to "asistencia", "categoria" to "Maniobras", "nombre" to "Atraque / Zarpe", "precio" to 0.00, "descripcion" to "Asistencia de marinero en muelle.", "disponible" to true)
+
     )
 
     for (servicio in servicios) {
@@ -130,10 +129,7 @@ fun poblarServiciosYPlatosAdicionales(context: Context) {
         hashMapOf("modulo" to "suministros", "categoria" to "Limpieza", "nombre" to "Kit de Limpieza Biodegradable", "precio" to 60.00, "descripcion" to "Productos ecológicos para cuidado de gelcoat y fibra de vidrio.", "disponible" to true),
         hashMapOf("modulo" to "suministros", "categoria" to "Limpieza", "nombre" to "Bolsas de Basura Industriales", "precio" to 12.00, "descripcion" to "Paquete de 10 unidades de alta resistencia.", "disponible" to true),
 
-        // --- NUEVAS ASISTENCIAS / SERVICIOS DE MUELLE ---
-        hashMapOf("modulo" to "asistencia", "categoria" to "Maniobras", "nombre" to "Revisión de Cabos", "precio" to 0.00, "descripcion" to "Inspección de amarras, boyas y defensas en rada.", "disponible" to true),
-        hashMapOf("modulo" to "asistencia", "categoria" to "Maniobras", "nombre" to "Remolque Menor", "precio" to 0.00, "descripcion" to "Servicio de remolque de emergencia dentro de la dársena.", "disponible" to true),
-        hashMapOf("modulo" to "asistencia", "categoria" to "Maniobras", "nombre" to "Traslado en Bote", "precio" to 0.00, "descripcion" to "Transporte rápido desde el muelle principal hacia embarcación fondeada.", "disponible" to true)
+
     )
 
     for (elemento in elementosAdicionales) {
