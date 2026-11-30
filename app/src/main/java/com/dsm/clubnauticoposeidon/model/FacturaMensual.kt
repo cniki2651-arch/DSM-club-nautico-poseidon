@@ -7,10 +7,15 @@ import com.google.firebase.firestore.PropertyName
  * Detalle individual de cada cargo consolidado en la factura.
  */
 data class ItemDesglose(
-    val concepto: String = "",
-    val categoria: String = "", // "Cuota Social", "Rada / Amarre", "Consumo / Servicio"
-    val detalle: String = "",
-    val monto: Double = 0.0
+    var concepto: String = "",
+    var categoria: String = "", // "Cuota Social", "Rada / Amarre", "Consumo / Servicio"
+    var detalle: String = "",
+    var monto: Double = 0.0,
+
+    // ID del documento en "solicitudes_servicios" (vacío para cuota y radas).
+    // Sirve para marcar el consumo como 'facturado' al emitir la factura.
+    @get:PropertyName("consumo_id") @set:PropertyName("consumo_id")
+    var consumoId: String = ""
 )
 
 /**
@@ -22,7 +27,7 @@ data class FacturaMensual(
     var id: String = "",
 
     @get:PropertyName("numero_factura") @set:PropertyName("numero_factura")
-    var numeroFactura: String = "",            // Ej. "FAC-2026-11-001"
+    var numeroFactura: String = "",            // Ej. "FAC-202611-1234"
 
     @get:PropertyName("socio_uid") @set:PropertyName("socio_uid")
     var socioUid: String = "",

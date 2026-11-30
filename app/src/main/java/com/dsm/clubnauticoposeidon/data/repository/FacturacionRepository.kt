@@ -7,15 +7,13 @@ import com.dsm.clubnauticoposeidon.data.local.entity.FacturaEntity
 import com.dsm.clubnauticoposeidon.model.FacturaMensual
 import com.dsm.clubnauticoposeidon.model.ItemDesglose
 import com.dsm.clubnauticoposeidon.model.UsuarioGestion
-import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
@@ -31,6 +29,10 @@ class FacturacionRepository(
     companion object {
         const val CUOTA_SOCIAL_BASE = 450.00
         const val COSTO_MENSUAL_RADA = 250.00
+
+        // Estado de un consumo que ya fue realizado por el personal y aún no se cobra
+        private const val ESTADO_ENTREGADO = "entregado"
+        private const val ESTADO_FACTURADO = "facturado"
     }
 
     /**
@@ -51,8 +53,39 @@ class FacturacionRepository(
     }
 
     /**
+     * Consumos del socio que ya fueron ENTREGADOS por el personal y todavía no se facturaron.
+     * Los pendientes (servicio aún no realizado) y los ya facturados NO se cobran.
+     * Se busca por uid y por DNI, y se unen sin repetir, por si el pedido guardó solo uno de los dos.
+     */
+    private suspend fun consumosPorFacturar(socio: UsuarioGestion): List<DocumentSnapshot> {
+        val encontrados = mutableMapOf<String, DocumentSnapshot>()
+
+        if (socio.id.isNotBlank()) {
+            serviciosRef.whereEqualTo("uid_socio", socio.id).get().await()
+                .documents.forEach { encontrados[it.id] = it }
+        }
+        if (socio.dni.isNotBlank()) {
+            serviciosRef.whereEqualTo("dni_socio", socio.dni).get().await()
+                .documents.forEach { encontrados[it.id] = it }
+        }
+
+        return encontrados.values.filter {
+            it.getString("estado").orEmpty().equals(ESTADO_ENTREGADO, ignoreCase = true)
+        }
+    }
+
+    // Texto corto de lo que se pidió (usa los ítems si el pedido los trae)
+    private fun detalleConsumo(doc: DocumentSnapshot): String {
+        val items = (doc.get("items") as? List<*>)
+            ?.mapNotNull { (it as? Map<*, *>)?.get("nombre") as? String }
+            .orEmpty()
+        if (items.isNotEmpty()) return items.joinToString(", ").take(120)
+        return (doc.getString("descripcion") ?: doc.getString("ubicacion_rada") ?: "Consumo registrado").take(120)
+    }
+
+    /**
      * Calcula automáticamente los cargos del mes para un socio:
-     * Cuota social + Radas asignadas + Consumos de servicios en el periodo.
+     * Cuota social + Radas asignadas + Consumos ENTREGADOS que aún no se han facturado.
      * Retorna la Factura consolidada con desglose y estado 'Pendiente'.
      */
     suspend fun calcularCargosMes(socio: UsuarioGestion, periodo: String): FacturaMensual {
@@ -98,28 +131,22 @@ class FacturacionRepository(
             Log.e("FACTURACION_REPO", "Error al calcular radas para ${socio.dni}", e)
         }
 
-        // 3. Cargo: Consumos de Servicios del periodo (Catering, Limpieza, Suministros, etc.)
+        // 3. Cargo: Consumos de servicios YA REALIZADOS (entregados) y no facturados
         var montoConsumos = 0.0
         try {
-            val pedidosSnapshot = if (socio.dni.isNotBlank()) {
-                serviciosRef.whereEqualTo("dni_socio", socio.dni).get().await()
-            } else {
-                serviciosRef.whereEqualTo("uid_socio", socio.id).get().await()
-            }
-
-            for (doc in pedidosSnapshot.documents) {
+            for (doc in consumosPorFacturar(socio)) {
                 val totalPagar = (doc.get("total_pagar") as? Number)?.toDouble() ?: 0.0
                 if (totalPagar > 0.0) {
                     val modulo = doc.getString("modulo")?.replaceFirstChar { it.uppercase() } ?: "Servicio"
-                    val descripcion = doc.getString("descripcion") ?: "Consumo registrado"
                     montoConsumos += totalPagar
 
                     itemsDesglose.add(
                         ItemDesglose(
                             concepto = "$modulo: S/. ${String.format(Locale.US, "%.2f", totalPagar)}",
                             categoria = "Consumo / Servicio",
-                            detalle = descripcion.take(60),
-                            monto = totalPagar
+                            detalle = detalleConsumo(doc),
+                            monto = totalPagar,
+                            consumoId = doc.id // para marcarlo como facturado al emitir
                         )
                     )
                 }
@@ -157,10 +184,11 @@ class FacturacionRepository(
     }
 
     /**
-     * Guarda la factura generada en Firestore y en SQLite Room (local).
+     * Guarda la factura y marca como 'facturado' los consumos incluidos, todo en una sola
+     * operación atómica: o se hace todo o no se hace nada (así nunca se cobra dos veces).
+     * Si el socio ya tiene factura en ese periodo, NO se sobrescribe.
      */
     suspend fun guardarFactura(factura: FacturaMensual): Result<String> = runCatching {
-        // Verificar si ya existe una factura para este socio en este periodo
         val existente = facturasRef
             .whereEqualTo("socio_dni", factura.socioDni)
             .whereEqualTo("periodo", factura.periodo)
@@ -168,14 +196,31 @@ class FacturacionRepository(
             .get()
             .await()
 
-        val docRef = if (!existente.isEmpty) {
-            existente.documents.first().reference
-        } else {
-            facturasRef.document()
+        if (!existente.isEmpty) {
+            throw IllegalStateException(
+                "${factura.socioNombre} ya tiene una factura del periodo ${factura.periodo}"
+            )
         }
 
+        val docRef = facturasRef.document()
         val facturaAGuardar = factura.copy(id = docRef.id)
-        docRef.set(facturaAGuardar).await()
+
+        val batch = db.batch()
+        batch.set(docRef, facturaAGuardar)
+        factura.items
+            .map { it.consumoId }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .forEach { consumoId ->
+                batch.update(
+                    serviciosRef.document(consumoId),
+                    mapOf(
+                        "estado" to ESTADO_FACTURADO,
+                        "factura_id" to docRef.id
+                    )
+                )
+            }
+        batch.commit().await()
 
         // Sincronización opcional con Room si context existe
         context?.let { ctx ->
