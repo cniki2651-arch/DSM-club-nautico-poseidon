@@ -85,12 +85,9 @@ fun NavigationWrapper(
                         }
                     },
                     onFinanzas = {
-                        auth.signOut()
-                        navHostController.navigate("login") {
+                        navHostController.navigate("consolidacion_facturacion") {
                             popUpTo("router") { inclusive = true }
                         }
-                        Toast.makeText(context, "Panel de finanzas próximamente", Toast.LENGTH_LONG)
-                            .show()
                     },
                     onMantenimiento = {
 
@@ -417,7 +414,13 @@ fun NavigationWrapper(
                 onNavigateToDashboard = { navHostController.navigate("dashboard_jefatura") },
                 onNavigateToGestionUsuarios = { navHostController.navigate("gestion_usuarios") },
                 onNavigateToLiquidaciones = { navHostController.navigate("conformidad_liquidaciones") },
+                onNavigateToFacturacion = { navHostController.navigate("consolidacion_facturacion") },
                 onLogout = cerrarSesion
+            )
+        }
+        composable("consolidacion_facturacion") {
+            com.dsm.clubnauticoposeidon.ui.screens.facturacion.ConsolidacionFacturacionScreen(
+                onBackClick = { navHostController.popBackStack() }
             )
         }
         composable("bandeja_aprobaciones") {
