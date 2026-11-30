@@ -2,10 +2,15 @@ package com.dsm.clubnauticoposeidon.ui.screens.finanzas
 
 import android.util.Log
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.dsm.clubnauticoposeidon.data.repository.FacturacionRepository
+import com.dsm.clubnauticoposeidon.model.FacturaMensual
+import com.dsm.clubnauticoposeidon.ui.screens.facturacion.estadoEfectivo
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -16,8 +21,12 @@ data class ResumenFacturacion(
     val totalVencidas: Int = 0,
     val montoTotalEmitido: Double = 0.0,
     val montoTotalCobrado: Double = 0.0,
-    val montoTotalPendiente: Double = 0.0
-)
+    val montoTotalPendiente: Double = 0.0, // pendientes que aún NO vencen
+    val montoTotalVencido: Double = 0.0    // pendientes cuya fecha de vencimiento ya pasó
+) {
+    /** Lo que falta cobrar: pendiente + vencido. */
+    val montoPorCobrar: Double get() = montoTotalPendiente + montoTotalVencido
+}
 
 data class NotificacionFactura(
     val id: String = "",
@@ -32,6 +41,9 @@ class HomeFinanzasViewModel : ViewModel() {
 
     private val db = FirebaseFirestore.getInstance()
     private val auth = FirebaseAuth.getInstance()
+
+    // Misma fuente de datos que la pantalla de Facturación: así ambas siempre coinciden
+    private val facturacionRepository = FacturacionRepository()
 
     private val _nombreUsuario = MutableStateFlow("Cargando...")
     val nombreUsuario: StateFlow<String> = _nombreUsuario
@@ -49,8 +61,7 @@ class HomeFinanzasViewModel : ViewModel() {
         val periodo = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))
         _periodoActual.value = periodo
         cargarDatosUsuario()
-        escucharResumenFacturas(periodo)
-        escucharUltimasFacturas(periodo)
+        observarFacturasDelPeriodo(periodo)
     }
 
     private fun cargarDatosUsuario() {
@@ -74,84 +85,47 @@ class HomeFinanzasViewModel : ViewModel() {
         }
     }
 
-    private fun escucharResumenFacturas(periodo: String) {
-        db.collection("facturas_mensuales")
-            .whereEqualTo("periodo", periodo)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    Log.e("HomeFinanzasVM", "Error al escuchar facturas", error)
-                    return@addSnapshotListener
-                }
-                if (snapshot != null) {
-                    var emitidas = 0
-                    var pagadas = 0
-                    var pendientes = 0
-                    var vencidas = 0
-                    var montoEmitido = 0.0
-                    var montoCobrado = 0.0
-                    var montoPendiente = 0.0
-
-                    for (doc in snapshot.documents) {
-                        val estado = doc.getString("estado") ?: "Pendiente"
-                        val total = doc.getDouble("total") ?: 0.0
-                        emitidas++
-                        montoEmitido += total
-
-                        when (estado.lowercase()) {
-                            "pagada" -> {
-                                pagadas++
-                                montoCobrado += total
-                            }
-                            "pendiente" -> {
-                                pendientes++
-                                montoPendiente += total
-                            }
-                            "vencida" -> {
-                                vencidas++
-                                montoPendiente += total
-                            }
-                        }
-                    }
-
-                    _resumen.value = ResumenFacturacion(
-                        totalEmitidas = emitidas,
-                        totalPagadas = pagadas,
-                        totalPendientes = pendientes,
-                        totalVencidas = vencidas,
-                        montoTotalEmitido = montoEmitido,
-                        montoTotalCobrado = montoCobrado,
-                        montoTotalPendiente = montoPendiente
-                    )
-                }
+    /**
+     * Un solo listener (en lugar de dos) sobre facturas_mensuales del periodo.
+     * El flujo se cancela solo al destruirse el ViewModel, así que no queda ningún listener abierto.
+     */
+    private fun observarFacturasDelPeriodo(periodo: String) {
+        viewModelScope.launch {
+            facturacionRepository.observarFacturas(periodo).collect { facturas ->
+                _resumen.value = calcularResumen(facturas)
+                // observarFacturas ya las entrega ordenadas de la más reciente a la más antigua
+                _ultimasFacturas.value = facturas.take(5).map { it.aNotificacion() }
             }
+        }
     }
 
-    private fun escucharUltimasFacturas(periodo: String) {
-        db.collection("facturas_mensuales")
-            .whereEqualTo("periodo", periodo)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    Log.e("HomeFinanzasVM", "Error al escuchar últimas facturas", error)
-                    return@addSnapshotListener
-                }
-                if (snapshot != null) {
-                    val lista = snapshot.documents
-                        .sortedByDescending { it.getLong("fecha_emision") ?: 0L }
-                        .take(5)
-                        .map { doc ->
-                            NotificacionFactura(
-                                id = doc.id,
-                                numeroFactura = doc.getString("numero_factura") ?: "",
-                                socioNombre = doc.getString("socio_nombre") ?: "",
-                                total = doc.getDouble("total") ?: 0.0,
-                                estado = doc.getString("estado") ?: "Pendiente",
-                                fechaEmision = doc.getLong("fecha_emision") ?: 0L
-                            )
-                        }
-                    _ultimasFacturas.value = lista
-                }
-            }
+    private fun calcularResumen(facturas: List<FacturaMensual>): ResumenFacturacion {
+        val ahora = System.currentTimeMillis()
+        val porEstado = facturas.groupBy { it.estadoEfectivo(ahora) }
+        val pagadas = porEstado["Pagada"].orEmpty()
+        val vencidas = porEstado["Vencida"].orEmpty()
+        val pendientes = porEstado["Pendiente"].orEmpty()
+
+        return ResumenFacturacion(
+            totalEmitidas = facturas.size,
+            totalPagadas = pagadas.size,
+            totalPendientes = pendientes.size,
+            totalVencidas = vencidas.size,
+            montoTotalEmitido = facturas.sumOf { it.total },
+            montoTotalCobrado = pagadas.sumOf { it.total },
+            montoTotalPendiente = pendientes.sumOf { it.total },
+            montoTotalVencido = vencidas.sumOf { it.total }
+        )
     }
+
+    private fun FacturaMensual.aNotificacion() = NotificacionFactura(
+        id = id,
+        numeroFactura = numeroFactura,
+        socioNombre = socioNombre,
+        total = total,
+        estado = estadoEfectivo(), // Pagada / Vencida / Pendiente reales
+        fechaEmision = fechaEmision
+    )
 
     fun cerrarSesion() {
         auth.signOut()
