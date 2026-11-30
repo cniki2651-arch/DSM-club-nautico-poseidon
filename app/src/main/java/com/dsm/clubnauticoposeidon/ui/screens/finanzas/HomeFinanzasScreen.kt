@@ -71,12 +71,14 @@ import java.util.Locale
 fun HomeFinanzasScreen(
     viewModel: HomeFinanzasViewModel = viewModel(),
     onNavigateToFacturacion: () -> Unit,
+    onNavigateToPagos: () -> Unit,
     onLogout: () -> Unit
 ) {
     val nombreUsuario by viewModel.nombreUsuario.collectAsState()
     val resumen by viewModel.resumen.collectAsState()
     val ultimasFacturas by viewModel.ultimasFacturas.collectAsState()
     val periodoActual by viewModel.periodoActual.collectAsState()
+    val pagosPendientes by viewModel.pagosPendientes.collectAsState()
 
     val currentDate = remember {
         val localeEs = Locale.Builder().setLanguage("es").setRegion("ES").build()
@@ -286,6 +288,23 @@ fun HomeFinanzasScreen(
                             }
                         }
                     }
+                }
+
+                // ─── TARJETA DE ACCIÓN: PAGOS POR CONFIRMAR ───
+                item {
+                    MenuCardFinanzas(
+                        titulo = "Pagos por Confirmar",
+                        descripcion = if (pagosPendientes.cantidad == 0) {
+                            "No hay pagos esperando revisión"
+                        } else {
+                            "${pagosPendientes.cantidad} pago(s) por " +
+                                    "${formatoSoles.format(pagosPendientes.monto)} esperan tu aprobación"
+                        },
+                        icono = Icons.Default.Paid,
+                        destacado = pagosPendientes.cantidad > 0,
+                        badge = pagosPendientes.cantidad,
+                        onClick = onNavigateToPagos
+                    )
                 }
 
                 // ─── TARJETA DE ACCIÓN: FACTURACIÓN MENSUAL ───
@@ -566,6 +585,7 @@ fun MenuCardFinanzas(
     descripcion: String,
     icono: ImageVector,
     destacado: Boolean = false,
+    badge: Int = 0,
     onClick: () -> Unit
 ) {
     Card(
@@ -619,12 +639,30 @@ fun MenuCardFinanzas(
                         )
                     }
 
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "Ir a $titulo",
-                        tint = if (destacado) Gold500 else Muted,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (badge > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Gold500)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "$badge",
+                                    color = Navy900,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "Ir a $titulo",
+                            tint = if (destacado) Gold500 else Muted,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
 
                 Column {
