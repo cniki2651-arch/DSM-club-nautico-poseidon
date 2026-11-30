@@ -281,11 +281,7 @@ fun NavigationWrapper(
                 onBackClick = { navHostController.popBackStack() }
             )
         }
-        composable("asistencia") {
-            com.dsm.clubnauticoposeidon.ui.screens.Socios.AsistenciaScreen(
-                onBackClick = { navHostController.popBackStack() }
-            )
-        }
+
         composable("historial_consumos") {
                 com.dsm.clubnauticoposeidon.ui.screens.Socios.HistorialConsumosScreen(
                     onBackClick = { navHostController.popBackStack() }
