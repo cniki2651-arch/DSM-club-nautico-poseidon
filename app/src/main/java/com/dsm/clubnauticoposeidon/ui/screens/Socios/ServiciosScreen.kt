@@ -47,8 +47,7 @@ fun ServiciosScreen(
     onNavigateToCatering: () -> Unit = {},
     onNavigateToLimpieza: () -> Unit = {},
     onNavigateToSuministros: () -> Unit = {},
-    // Se mantiene por compatibilidad con el NavHost; ya no se usa en esta pantalla
-    onNavigateToAsistencia: () -> Unit = {}
+
 ) {
     val context = LocalContext.current
 
