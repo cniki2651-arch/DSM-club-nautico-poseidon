@@ -263,8 +263,7 @@ fun NavigationWrapper(
                 onBackClick = { navHostController.popBackStack() },
                 onNavigateToCatering = { navHostController.navigate("catering") },
                 onNavigateToLimpieza = { navHostController.navigate("limpieza") },
-                onNavigateToSuministros = { navHostController.navigate("suministros") },
-                onNavigateToAsistencia = { navHostController.navigate("asistencia") }
+                onNavigateToSuministros = { navHostController.navigate("suministros") }
             )
         }
         composable("catering") {
