@@ -60,6 +60,7 @@ fun DashboardJefaturaScreen(
     val membresias by viewModel.membresias.collectAsState()
     val consumos by viewModel.consumoPorModulo.collectAsState()
     val pedidos by viewModel.pedidos.collectAsState()
+    val facturacion by viewModel.facturacion.collectAsState()
     val error by viewModel.error.collectAsState()
 
     val activos = membresias["aprobado"] ?: 0
@@ -72,6 +73,10 @@ fun DashboardJefaturaScreen(
         DatoGrafico("Pendientes", membresias["pendiente"] ?: 0, Gold500),
         DatoGrafico("Revisados", membresias["revisado_secretaria"] ?: 0, Celeste),
         DatoGrafico("Rechazados", membresias["rechazado"] ?: 0, Rojo)
+    )
+    val datosFacturacion = listOf(
+        DatoGrafico("Pagadas", facturacion.pagadas, Verde),
+        DatoGrafico("Pendientes", facturacion.pendientes, Gold500)
     )
     // DatoGrafico guarda enteros: el consumo se muestra en soles enteros
     val datosConsumo = listOf(
@@ -167,6 +172,44 @@ fun DashboardJefaturaScreen(
                     abiertaAlInicio = true
                 ) {
                     BarrasPedidos(datos = datosConsumo)
+                }
+            }
+
+            // Indicadores de Facturación Mensual
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Indicador(
+                        "Facturas del mes",
+                        facturacion.emitidas.toString(),
+                        Gold500,
+                        Modifier.weight(1f)
+                    )
+                    Indicador(
+                        "Pagadas",
+                        facturacion.pagadas.toString(),
+                        Verde,
+                        Modifier.weight(1f)
+                    )
+                    Indicador(
+                        "Pendientes",
+                        facturacion.pendientes.toString(),
+                        Rojo,
+                        Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // Gráfico 3: Estado de facturación consolidada
+            item {
+                TarjetaGraficoPlegable(
+                    titulo = "Facturación Consolidada",
+                    subtitulo = "S/ ${String.format("%.0f", facturacion.montoCobrado)} cobrados de S/ ${String.format("%.0f", facturacion.montoTotal)}",
+                    abiertaAlInicio = true
+                ) {
+                    DonaPedidos(
+                        datos = datosFacturacion,
+                        etiquetaCentro = "facturas"
+                    )
                 }
             }
 

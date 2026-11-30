@@ -7,6 +7,7 @@ enum class DestinoInicial {
     ADMIN,
     SECRETARIA,
     JEFE,
+    FINANZAS,
     SEGUIMIENTO,
     MANTENIMIENTO
 }

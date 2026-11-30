@@ -81,6 +81,7 @@ fun InitialScreen(
                     DestinoInicial.ADMIN -> onNavigateToAdmin()
                     DestinoInicial.SECRETARIA -> onNavigateToSecretaria()
                     DestinoInicial.JEFE -> onNavigateToJefe()
+                    DestinoInicial.FINANZAS -> onNavigateToFinanzas()
                     DestinoInicial.SEGUIMIENTO -> onNavigateToSeguimiento()
                     DestinoInicial.MANTENIMIENTO -> onNavigateToMantenimiento()
                 }

@@ -50,8 +50,7 @@ class InitialViewModel : ViewModel() {
                     onSeguimiento = { terminar(InitialEvent.Navegar(DestinoInicial.SEGUIMIENTO)) },
                     onMantenimiento = { terminar(InitialEvent.Navegar(DestinoInicial.MANTENIMIENTO)) },
                     onFinanzas = {
-                        auth.signOut()
-                        terminar(InitialEvent.MensajeRes(R.string.panel_finanzas))
+                        terminar(InitialEvent.Navegar(DestinoInicial.FINANZAS))
                     },
 
 

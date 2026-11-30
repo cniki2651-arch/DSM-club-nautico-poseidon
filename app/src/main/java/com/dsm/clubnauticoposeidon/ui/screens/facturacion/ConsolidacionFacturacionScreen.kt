@@ -900,7 +900,7 @@ fun DialogFacturaOficial(
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text("CLUB NÁUTICO POSEIDÓN", color = Gold500, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("RUC: 20549812341 · Bahía Pucusana", color = Muted, fontSize = 10.sp)
+                            Text("RUC: 20549812341", color = Muted, fontSize = 10.sp)
                         }
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {

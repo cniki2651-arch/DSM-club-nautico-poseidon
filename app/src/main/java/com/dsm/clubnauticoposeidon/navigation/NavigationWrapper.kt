@@ -85,7 +85,7 @@ fun NavigationWrapper(
                         }
                     },
                     onFinanzas = {
-                        navHostController.navigate("consolidacion_facturacion") {
+                        navHostController.navigate("home_finanzas") {
                             popUpTo("router") { inclusive = true }
                         }
                     },
@@ -155,6 +155,11 @@ fun NavigationWrapper(
                 },
                 onNavigateToMantenimiento = {
                     navHostController.navigate("home_mantenimiento") {
+                        popUpTo("initial") { inclusive = true }
+                    }
+                },
+                onNavigateToFinanzas = {
+                    navHostController.navigate("home_finanzas") {
                         popUpTo("initial") { inclusive = true }
                     }
                 },
@@ -414,10 +419,18 @@ fun NavigationWrapper(
                 onNavigateToDashboard = { navHostController.navigate("dashboard_jefatura") },
                 onNavigateToGestionUsuarios = { navHostController.navigate("gestion_usuarios") },
                 onNavigateToLiquidaciones = { navHostController.navigate("conformidad_liquidaciones") },
+                onLogout = cerrarSesion
+            )
+        }
+
+        // FINANZAS
+        composable("home_finanzas") {
+            com.dsm.clubnauticoposeidon.ui.screens.finanzas.HomeFinanzasScreen(
                 onNavigateToFacturacion = { navHostController.navigate("consolidacion_facturacion") },
                 onLogout = cerrarSesion
             )
         }
+
         composable("consolidacion_facturacion") {
             com.dsm.clubnauticoposeidon.ui.screens.facturacion.ConsolidacionFacturacionScreen(
                 onBackClick = { navHostController.popBackStack() }

@@ -30,8 +30,6 @@ import androidx.compose.material.icons.filled.DirectionsBoat
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.QueryStats
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -72,8 +70,7 @@ fun HomeJefaturaScreen(
     onLogout: () -> Unit,
     onNavigateToDashboard: () -> Unit = {},
     onNavigateToGestionUsuarios: () -> Unit = {},
-    onNavigateToLiquidaciones: () -> Unit = {},
-    onNavigateToFacturacion: () -> Unit = {}
+    onNavigateToLiquidaciones: () -> Unit = {}
 ) {
     val nombreJefe by viewModel.nombreJefe.collectAsState()
     val aprobacionesPendientes by viewModel.aprobacionesPendientes.collectAsState()
@@ -280,17 +277,6 @@ fun HomeJefaturaScreen(
                             icono = Icons.Default.FactCheck,
                             destacado = true,
                             onClick = onNavigateToLiquidaciones
-                        )
-                    }
-
-                    // Tarjeta 5: Facturación Mensual (HU11)
-                    item {
-                        MenuCard(
-                            titulo = "Facturación Mensual",
-                            descripcion = "Consolidación unificada de cuota, radas y consumos del mes",
-                            icono = Icons.Default.ReceiptLong,
-                            destacado = true,
-                            onClick = onNavigateToFacturacion
                         )
                     }
 
