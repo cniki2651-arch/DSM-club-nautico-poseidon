@@ -33,9 +33,7 @@ fun poblarBaseDeDatos(context: Context) {
         // Suministros
         hashMapOf("modulo" to "suministros", "categoria" to "Consumibles", "nombre" to "Bolsas de Hielo (5kg)", "precio" to 15.00, "descripcion" to "Hielo filtrado en cubos.", "disponible" to true),
         hashMapOf("modulo" to "suministros", "categoria" to "Consumibles", "nombre" to "Agua Potable (Galones)", "precio" to 8.00, "descripcion" to "Recarga directa al tanque.", "disponible" to true),
-        hashMapOf("modulo" to "suministros", "categoria" to "Combustible", "nombre" to "Balón de Gas (10kg)", "precio" to 50.00, "descripcion" to "Gas propano.", "disponible" to true),
-
-
+        hashMapOf("modulo" to "suministros", "categoria" to "Combustible", "nombre" to "Balón de Gas (10kg)", "precio" to 50.00, "descripcion" to "Gas propano.", "disponible" to true)
     )
 
     for (servicio in servicios) {
@@ -95,7 +93,7 @@ fun poblarServiciosYPlatosAdicionales(context: Context) {
     val db = FirebaseFirestore.getInstance()
     val batch = db.batch()
 
-    // Lista exclusiva con nuevos platos del menú y nuevos servicios que no estaban en el primer script
+    // Lista exclusiva con nuevos platos del menú y nuevos suministros que no estaban en el primer script
     val elementosAdicionales = listOf(
         // --- NUEVOS PLATOS (CATERING) ---
         // Desayunos
@@ -127,9 +125,7 @@ fun poblarServiciosYPlatosAdicionales(context: Context) {
         hashMapOf("modulo" to "suministros", "categoria" to "Combustible", "nombre" to "Recarga de Batería 12V", "precio" to 45.00, "descripcion" to "Servicio de asistencia eléctrica y carga.", "disponible" to true),
         hashMapOf("modulo" to "suministros", "categoria" to "Combustible", "nombre" to "Aceite de Motor Marino", "precio" to 85.00, "descripcion" to "Lubricante especializado para motores fuera de borda.", "disponible" to true),
         hashMapOf("modulo" to "suministros", "categoria" to "Limpieza", "nombre" to "Kit de Limpieza Biodegradable", "precio" to 60.00, "descripcion" to "Productos ecológicos para cuidado de gelcoat y fibra de vidrio.", "disponible" to true),
-        hashMapOf("modulo" to "suministros", "categoria" to "Limpieza", "nombre" to "Bolsas de Basura Industriales", "precio" to 12.00, "descripcion" to "Paquete de 10 unidades de alta resistencia.", "disponible" to true),
-
-
+        hashMapOf("modulo" to "suministros", "categoria" to "Limpieza", "nombre" to "Bolsas de Basura Industriales", "precio" to 12.00, "descripcion" to "Paquete de 10 unidades de alta resistencia.", "disponible" to true)
     )
 
     for (elemento in elementosAdicionales) {
@@ -140,6 +136,57 @@ fun poblarServiciosYPlatosAdicionales(context: Context) {
     batch.commit()
         .addOnSuccessListener {
             Toast.makeText(context, "¡Catálogo y servicios ampliados con éxito!", Toast.LENGTH_LONG).show()
+        }
+        .addOnFailureListener { e ->
+            Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+}
+
+// Servicios de limpieza con precio según el tipo de nave.
+// Usa IDs fijos, así que ejecutarla varias veces NO duplica documentos.
+// Los montos son de ejemplo: ajustarlos en Firebase según las tarifas reales del club.
+fun poblarLimpieza(context: Context) {
+    val db = FirebaseFirestore.getInstance()
+    val batch = db.batch()
+
+    val limpieza = mapOf(
+        "limpieza_exterior" to hashMapOf(
+            "modulo" to "limpieza",
+            "categoria" to "Limpieza",
+            "nombre" to "Limpieza Exterior",
+            "descripcion" to "Lavado de cubierta y casco",
+            "precio" to 0.0,
+            "disponible" to true,
+            "precios" to hashMapOf(
+                "lancha" to 80.0,
+                "velero" to 150.0,
+                "yate_mediano" to 250.0,
+                "yate_grande" to 400.0
+            )
+        ),
+        "limpieza_interior" to hashMapOf(
+            "modulo" to "limpieza",
+            "categoria" to "Limpieza",
+            "nombre" to "Limpieza Profunda Interior",
+            "descripcion" to "Camarotes y tapicería",
+            "precio" to 0.0,
+            "disponible" to true,
+            "precios" to hashMapOf(
+                "lancha" to 120.0,
+                "velero" to 220.0,
+                "yate_mediano" to 350.0,
+                "yate_grande" to 550.0
+            )
+        )
+    )
+
+    for ((id, datos) in limpieza) {
+        batch.set(db.collection("catalogo_servicios").document(id), datos)
+    }
+
+    batch.commit()
+        .addOnSuccessListener {
+            Toast.makeText(context, "Servicios de limpieza cargados", Toast.LENGTH_LONG).show()
         }
         .addOnFailureListener { e ->
             Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_LONG).show()
