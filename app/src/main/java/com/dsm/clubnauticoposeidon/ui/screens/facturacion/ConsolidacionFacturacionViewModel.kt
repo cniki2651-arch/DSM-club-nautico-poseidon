@@ -6,12 +6,14 @@ import androidx.lifecycle.viewModelScope
 import com.dsm.clubnauticoposeidon.data.repository.FacturacionRepository
 import com.dsm.clubnauticoposeidon.model.FacturaMensual
 import com.dsm.clubnauticoposeidon.model.UsuarioGestion
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
 data class ConsolidacionFacturacionUiState(
@@ -27,7 +29,24 @@ data class ConsolidacionFacturacionUiState(
     val mensajeExito: String? = null,
     val mensajeError: String? = null,
     val facturaParaDetalleModal: FacturaMensual? = null
-)
+) {
+    /** Factura ya emitida al socio seleccionado en el periodo actual (si existe). */
+    val facturaExistente: FacturaMensual?
+        get() = socioSeleccionado?.let { s ->
+            if (s.dni.isBlank()) null
+            else facturasEmitidas.firstOrNull {
+                it.socioDni == s.dni && it.periodo == periodoSeleccionado
+            }
+        }
+
+    /** Socios con DNI que todavía no tienen factura en el periodo. */
+    val sociosPendientes: List<UsuarioGestion>
+        get() = socios.filter { s ->
+            s.dni.isNotBlank() && facturasEmitidas.none {
+                it.socioDni == s.dni && it.periodo == periodoSeleccionado
+            }
+        }
+}
 
 class ConsolidacionFacturacionViewModel(
     application: Application
@@ -38,8 +57,11 @@ class ConsolidacionFacturacionViewModel(
     private val _uiState = MutableStateFlow(ConsolidacionFacturacionUiState())
     val uiState: StateFlow<ConsolidacionFacturacionUiState> = _uiState.asStateFlow()
 
+    // Se guardan para cancelar la tarea anterior al cambiar de periodo o de socio
+    private var jobFacturas: Job? = null
+    private var jobCalculo: Job? = null
+
     init {
-        // Inicializar con el periodo actual ("YYYY-MM")
         val periodoActual = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))
         _uiState.update { it.copy(periodoSeleccionado = periodoActual) }
 
@@ -58,7 +80,6 @@ class ConsolidacionFacturacionViewModel(
                     cargandoSocios = false
                 )
             }
-            // Calcular automáticamente para el primer socio si existe
             _uiState.value.socioSeleccionado?.let { socio ->
                 calcularCargosSocio(socio, _uiState.value.periodoSeleccionado)
             }
@@ -66,8 +87,9 @@ class ConsolidacionFacturacionViewModel(
     }
 
     private fun observarFacturasDelPeriodo(periodo: String) {
-        _uiState.update { it.copy(cargandoFacturas = true) }
-        viewModelScope.launch {
+        jobFacturas?.cancel() // evita colectores duplicados al cambiar de periodo
+        _uiState.update { it.copy(cargandoFacturas = true, facturasEmitidas = emptyList()) }
+        jobFacturas = viewModelScope.launch {
             repository.observarFacturas(periodo).collect { facturas ->
                 _uiState.update {
                     it.copy(
@@ -87,26 +109,31 @@ class ConsolidacionFacturacionViewModel(
         }
     }
 
+    /** delta = -1 mes anterior, +1 mes siguiente. */
+    fun moverPeriodo(delta: Long) {
+        val actual = _uiState.value.periodoSeleccionado
+        val nuevo = runCatching { YearMonth.parse(actual).plusMonths(delta).toString() }
+            .getOrNull() ?: return
+        cambiarPeriodo(nuevo)
+    }
+
     fun seleccionarSocio(socio: UsuarioGestion) {
         _uiState.update { it.copy(socioSeleccionado = socio) }
         calcularCargosSocio(socio, _uiState.value.periodoSeleccionado)
     }
 
     /**
-     * Suma automática de todos los cargos del mes:
-     * Cuota social + Radas + Consumos
+     * Suma automática de todos los cargos del mes: cuota social + radas + consumos entregados.
      */
     fun calcularCargosSocio(socio: UsuarioGestion, periodo: String) {
-        viewModelScope.launch {
+        jobCalculo?.cancel()
+        jobCalculo = viewModelScope.launch {
             _uiState.update { it.copy(calculando = true, mensajeError = null) }
             try {
                 val factura = repository.calcularCargosMes(socio, periodo)
-                _uiState.update {
-                    it.copy(
-                        facturaCalculada = factura,
-                        calculando = false
-                    )
-                }
+                _uiState.update { it.copy(facturaCalculada = factura, calculando = false) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -122,63 +149,83 @@ class ConsolidacionFacturacionViewModel(
      * Emite la factura calculada actual en estado 'Pendiente'.
      */
     fun emitirFacturaActual() {
-        val factura = _uiState.value.facturaCalculada ?: return
+        val estado = _uiState.value
+        if (estado.emitiendo || estado.facturaExistente != null) return
+        val factura = estado.facturaCalculada ?: return
+
         viewModelScope.launch {
             _uiState.update { it.copy(emitiendo = true, mensajeError = null) }
-            val res = repository.guardarFactura(factura)
-            res.onSuccess { id ->
-                _uiState.update {
-                    it.copy(
-                        emitiendo = false,
-                        mensajeExito = "Factura ${factura.numeroFactura} generada exitosamente en estado 'Pendiente'."
-                    )
+            repository.guardarFactura(factura)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            emitiendo = false,
+                            mensajeExito = "Factura ${factura.numeroFactura} generada en estado 'Pendiente'."
+                        )
+                    }
                 }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        emitiendo = false,
-                        mensajeError = "No se pudo emitir la factura: ${err.localizedMessage}"
-                    )
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            emitiendo = false,
+                            mensajeError = "No se pudo emitir la factura: ${err.localizedMessage}"
+                        )
+                    }
                 }
-            }
         }
     }
 
     /**
-     * Emisión en lote para todos los socios activos del club en el periodo actual.
+     * Emisión en lote: solo para socios con DNI que aún no tienen factura en el periodo.
+     * Cuenta por separado las emitidas, las omitidas y las que fallaron.
      */
     fun emitirFacturasLote() {
-        val socios = _uiState.value.socios
-        val periodo = _uiState.value.periodoSeleccionado
-        if (socios.isEmpty()) return
+        val estado = _uiState.value
+        if (estado.emitiendo) return
+        val periodo = estado.periodoSeleccionado
+        val pendientes = estado.sociosPendientes
+        val omitidas = estado.socios.size - pendientes.size
+
+        if (pendientes.isEmpty()) {
+            _uiState.update { it.copy(mensajeError = "No hay socios pendientes de facturar en $periodo.") }
+            return
+        }
 
         viewModelScope.launch {
             _uiState.update { it.copy(emitiendo = true, mensajeError = null) }
             var emitidas = 0
-            try {
-                for (socio in socios) {
+            var fallidas = 0
+
+            for (socio in pendientes) {
+                try {
                     val factura = repository.calcularCargosMes(socio, periodo)
                     repository.guardarFactura(factura)
-                    emitidas++
+                        .onSuccess { emitidas++ }
+                        .onFailure { fallidas++ }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    fallidas++
                 }
-                _uiState.update {
-                    it.copy(
-                        emitiendo = false,
-                        mensajeExito = "Se consolidaron y generaron $emitidas facturas mensuales en estado 'Pendiente'."
-                    )
-                }
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(
-                        emitiendo = false,
-                        mensajeError = "Error en emisión masiva: ${e.localizedMessage}"
-                    )
-                }
+            }
+
+            val resumen = buildString {
+                append("Emitidas: $emitidas")
+                if (omitidas > 0) append(" · Omitidas (ya facturadas o sin DNI): $omitidas")
+                if (fallidas > 0) append(" · Con error: $fallidas")
+            }
+            _uiState.update {
+                it.copy(
+                    emitiendo = false,
+                    mensajeExito = if (fallidas == 0) resumen else null,
+                    mensajeError = if (fallidas > 0) resumen else null
+                )
             }
         }
     }
 
     fun cambiarEstadoFactura(facturaId: String, nuevoEstado: String) {
+        if (facturaId.isBlank()) return
         viewModelScope.launch {
             repository.cambiarEstado(facturaId, nuevoEstado)
                 .onSuccess {
