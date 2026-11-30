@@ -68,6 +68,10 @@ class PagosRepository {
                     if (!entregado || !s.getString("pago").estaPorCobrar()) {
                         throw IllegalStateException("Alguno de los consumos ya fue pagado o está en revisión")
                     }
+                    // Un consumo ya incluido en una factura se paga con esa factura, no por separado
+                    if (!s.getString("factura_id").isNullOrBlank()) {
+                        throw IllegalStateException("Alguno de los consumos ya está incluido en una factura")
+                    }
                     monto += (s.get("total_pagar") as? Number)?.toDouble() ?: 0.0
                 }
                 if (monto <= 0.0) throw IllegalStateException("El monto a pagar no es válido")
