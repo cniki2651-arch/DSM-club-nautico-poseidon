@@ -1,9 +1,8 @@
 package com.dsm.clubnauticoposeidon.ui.screens.facturacion
 
+import android.content.Context
+import android.content.Intent
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,20 +27,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Anchor
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.HourglassTop
-import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Receipt
-import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -59,6 +57,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -73,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -83,7 +83,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dsm.clubnauticoposeidon.model.FacturaMensual
 import com.dsm.clubnauticoposeidon.model.ItemDesglose
 import com.dsm.clubnauticoposeidon.model.UsuarioGestion
-import com.dsm.clubnauticoposeidon.ui.theme.Gold400
 import com.dsm.clubnauticoposeidon.ui.theme.Gold500
 import com.dsm.clubnauticoposeidon.ui.theme.Ink
 import com.dsm.clubnauticoposeidon.ui.theme.Muted
@@ -91,10 +90,50 @@ import com.dsm.clubnauticoposeidon.ui.theme.Navy700
 import com.dsm.clubnauticoposeidon.ui.theme.Navy800
 import com.dsm.clubnauticoposeidon.ui.theme.Navy900
 import java.text.SimpleDateFormat
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
+
+private val ColorPendiente = Color(0xFFFFA000)
+private val ColorPagada = Color(0xFF4CAF50)
+private val ColorVencida = Color(0xFFE57373)
+
+/**
+ * Estado real de la factura: una 'Pendiente' cuya fecha de vencimiento ya pasó se trata como 'Vencida'.
+ * Reutilízala también en el panel de Finanzas para que ambos muestren los mismos números.
+ */
+fun FacturaMensual.estadoEfectivo(ahora: Long = System.currentTimeMillis()): String = when {
+    estado.equals("pagada", ignoreCase = true) -> "Pagada"
+    estado.equals("vencida", ignoreCase = true) -> "Vencida"
+    fechaVencimiento in 1 until ahora -> "Vencida"
+    else -> "Pendiente"
+}
+
+private fun colorDeEstado(estado: String): Color = when (estado) {
+    "Pagada" -> ColorPagada
+    "Vencida" -> ColorVencida
+    else -> ColorPendiente
+}
+
+private fun monto(valor: Double) = "S/ ${String.format(Locale.US, "%.2f", valor)}"
+
+private fun compartirFactura(context: Context, factura: FacturaMensual) {
+    val texto = buildString {
+        appendLine("CLUB NÁUTICO POSEIDÓN")
+        appendLine("Factura ${factura.numeroFactura} · Periodo ${factura.periodo}")
+        appendLine("Socio: ${factura.socioNombre} (DNI ${factura.socioDni})")
+        appendLine()
+        factura.items.forEach { appendLine("• ${it.concepto}  ${monto(it.monto)}") }
+        appendLine()
+        appendLine("TOTAL: ${monto(factura.total)}")
+        append("Estado: ${factura.estadoEfectivo()}")
+    }
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "Factura ${factura.numeroFactura}")
+        putExtra(Intent.EXTRA_TEXT, texto)
+    }
+    context.startActivity(Intent.createChooser(intent, "Compartir factura"))
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,6 +144,7 @@ fun ConsolidacionFacturacionScreen(
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     var tabSeleccionado by remember { mutableIntStateOf(0) }
+    var confirmarLote by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.mensajeExito, uiState.mensajeError) {
         uiState.mensajeExito?.let {
@@ -116,6 +156,10 @@ fun ConsolidacionFacturacionScreen(
             viewModel.limpiarMensajes()
         }
     }
+
+    // Si el socio ya tiene factura en el periodo, se muestra esa; si no, la calculada
+    val facturaMostrada = uiState.facturaExistente ?: uiState.facturaCalculada
+    val yaEmitida = uiState.facturaExistente != null
 
     Scaffold(
         topBar = {
@@ -170,7 +214,6 @@ fun ConsolidacionFacturacionScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            // Pestañas: Consolidar Cargos vs Facturas Emitidas
             PrimaryTabRow(
                 selectedTabIndex = tabSeleccionado,
                 containerColor = Navy900,
@@ -181,7 +224,7 @@ fun ConsolidacionFacturacionScreen(
                     onClick = { tabSeleccionado = 0 },
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(imageVector = Icons.Default.ReceiptLong, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Filled.ReceiptLong, null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Consolidar Cargos", fontWeight = if (tabSeleccionado == 0) FontWeight.Bold else FontWeight.Normal)
                         }
@@ -194,7 +237,7 @@ fun ConsolidacionFacturacionScreen(
                     onClick = { tabSeleccionado = 1 },
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(imageVector = Icons.Default.Receipt, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Receipt, null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Facturas Emitidas (${uiState.facturasEmitidas.size})", fontWeight = if (tabSeleccionado == 1) FontWeight.Bold else FontWeight.Normal)
                         }
@@ -205,7 +248,6 @@ fun ConsolidacionFacturacionScreen(
             }
 
             if (tabSeleccionado == 0) {
-                // PESTAÑA 1: CONSOLIDACIÓN AUTOMÁTICA DE CARGOS DEL MES
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -213,23 +255,23 @@ fun ConsolidacionFacturacionScreen(
                     contentPadding = PaddingValues(vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Controles de Selección: Período y Socio
                     item {
                         CardControlesFacturacion(
                             periodoActual = uiState.periodoSeleccionado,
                             socios = uiState.socios,
+                            sociosPendientes = uiState.sociosPendientes.size,
                             socioSeleccionado = uiState.socioSeleccionado,
                             cargandoSocios = uiState.cargandoSocios,
                             emitiendo = uiState.emitiendo,
-                            onPeriodoChange = { viewModel.cambiarPeriodo(it) },
+                            onPeriodoAnterior = { viewModel.moverPeriodo(-1) },
+                            onPeriodoSiguiente = { viewModel.moverPeriodo(1) },
                             onSocioSelected = { viewModel.seleccionarSocio(it) },
-                            onEmitirLote = { viewModel.emitirFacturasLote() }
+                            onEmitirLote = { confirmarLote = true }
                         )
                     }
 
-                    // Resumen de Suma Automática de Cargos
                     item {
-                        if (uiState.calculando) {
+                        if (uiState.calculando && !yaEmitida) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -243,9 +285,10 @@ fun ConsolidacionFacturacionScreen(
                                 }
                             }
                         } else {
-                            uiState.facturaCalculada?.let { factura ->
+                            facturaMostrada?.let { factura ->
                                 CardResumenCargosConsolidados(
                                     factura = factura,
+                                    yaEmitida = yaEmitida,
                                     emitiendo = uiState.emitiendo,
                                     onEmitirFactura = { viewModel.emitirFacturaActual() },
                                     onVerDetalleCompleto = { viewModel.verDetalleModal(factura) }
@@ -254,8 +297,7 @@ fun ConsolidacionFacturacionScreen(
                         }
                     }
 
-                    // Detalle Desglosado de Conceptos
-                    uiState.facturaCalculada?.let { factura ->
+                    facturaMostrada?.let { factura ->
                         item {
                             Text(
                                 text = "DETALLE DESGLOSADO DE CARGOS (${factura.items.size} CONCEPTOS)",
@@ -265,14 +307,12 @@ fun ConsolidacionFacturacionScreen(
                                 modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
                             )
                         }
-
                         items(factura.items) { item ->
                             ItemCargoDesglosadoCard(item = item)
                         }
                     }
                 }
             } else {
-                // PESTAÑA 2: LISTADO DE FACTURAS EMITIDAS
                 FacturasEmitidasView(
                     cargando = uiState.cargandoFacturas,
                     facturas = uiState.facturasEmitidas,
@@ -283,7 +323,32 @@ fun ConsolidacionFacturacionScreen(
         }
     }
 
-    // Modal de Detalle Completo de la Factura (Tipo Comprobante Oficial)
+    // Confirmación antes de emitir en lote (acción masiva)
+    if (confirmarLote) {
+        AlertDialog(
+            onDismissRequest = { confirmarLote = false },
+            containerColor = Navy800,
+            title = { Text("Emitir facturas en lote", color = Gold500, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Se emitirán ${uiState.sociosPendientes.size} facturas del periodo ${uiState.periodoSeleccionado}. " +
+                            "Los socios que ya tienen factura en este periodo se omiten. Los consumos incluidos pasarán a 'facturado'.",
+                    color = Ink,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmarLote = false
+                    viewModel.emitirFacturasLote()
+                }) { Text("Emitir", color = Gold500, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmarLote = false }) { Text("Cancelar", color = Muted) }
+            }
+        )
+    }
+
     uiState.facturaParaDetalleModal?.let { factura ->
         DialogFacturaOficial(
             factura = factura,
@@ -297,16 +362,18 @@ fun ConsolidacionFacturacionScreen(
 }
 
 /**
- * Tarjeta con selectores de Período, Socio y botón de emisión masiva en lote.
+ * Selector de periodo (mes anterior / siguiente), socio y botón de emisión en lote.
  */
 @Composable
 fun CardControlesFacturacion(
     periodoActual: String,
     socios: List<UsuarioGestion>,
+    sociosPendientes: Int,
     socioSeleccionado: UsuarioGestion?,
     cargandoSocios: Boolean,
     emitiendo: Boolean,
-    onPeriodoChange: (String) -> Unit,
+    onPeriodoAnterior: () -> Unit,
+    onPeriodoSiguiente: () -> Unit,
     onSocioSelected: (UsuarioGestion) -> Unit,
     onEmitirLote: () -> Unit
 ) {
@@ -329,35 +396,36 @@ fun CardControlesFacturacion(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(imageVector = Icons.Default.CalendarMonth, contentDescription = null, tint = Gold500, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.CalendarMonth, null, tint = Gold500, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Periodo de Facturación",
-                        color = Ink,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
+                    Text("Periodo de Facturación", color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
 
-                // Badge de periodo actual
-                Surface(
-                    color = Gold500.copy(alpha = 0.2f),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, Gold500)
-                ) {
-                    Text(
-                        text = periodoActual,
-                        color = Gold500,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onPeriodoAnterior, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Mes anterior", tint = Gold500)
+                    }
+                    Surface(
+                        color = Gold500.copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, Gold500)
+                    ) {
+                        Text(
+                            text = periodoActual,
+                            color = Gold500,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    IconButton(onClick = onPeriodoSiguiente, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Mes siguiente", tint = Gold500)
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Selector de Socio
             Text("Socio a Consolidar:", color = Muted, fontSize = 12.sp)
             Spacer(modifier = Modifier.height(4.dp))
 
@@ -377,19 +445,14 @@ fun CardControlesFacturacion(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(imageVector = Icons.Default.Person, contentDescription = null, tint = Gold500, modifier = Modifier.size(18.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Default.Person, null, tint = Gold500, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 val textoSocio = socioSeleccionado?.let {
                                     "${it.nombre} ${it.apellidos} (${it.dni})"
                                 } ?: if (cargandoSocios) "Cargando socios..." else "Seleccionar socio..."
-                                Text(
-                                    text = textoSocio,
-                                    color = Ink,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp
-                                )
+                                Text(textoSocio, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                 Text(
                                     text = socioSeleccionado?.correo ?: "Toca para cambiar de socio",
                                     color = Muted,
@@ -404,7 +467,9 @@ fun CardControlesFacturacion(
                 DropdownMenu(
                     expanded = menuSociosExpanded,
                     onDismissRequest = { menuSociosExpanded = false },
-                    modifier = Modifier.background(Navy800)
+                    modifier = Modifier
+                        .background(Navy800)
+                        .heightIn(max = 320.dp)
                 ) {
                     socios.forEach { socio ->
                         DropdownMenuItem(
@@ -425,18 +490,20 @@ fun CardControlesFacturacion(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Botón de emisión masiva en lote para todos los socios
             OutlinedButton(
                 onClick = onEmitirLote,
-                enabled = !emitiendo && socios.isNotEmpty(),
+                enabled = !emitiendo && sociosPendientes > 0,
                 border = BorderStroke(1.dp, Gold500.copy(alpha = 0.7f)),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(imageVector = Icons.Default.DoneAll, contentDescription = null, tint = Gold500, modifier = Modifier.size(18.dp))
+                Icon(Icons.Default.DoneAll, null, tint = Gold500, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Consolidar y Emitir en Lote para Todos (${socios.size} Socios)",
+                    text = if (sociosPendientes > 0)
+                        "Consolidar y Emitir en Lote ($sociosPendientes Socios Pendientes)"
+                    else
+                        "Todos los socios ya tienen factura en este periodo",
                     color = Gold500,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 12.sp
@@ -447,16 +514,20 @@ fun CardControlesFacturacion(
 }
 
 /**
- * Tarjeta principal del Resumen de Cargos con Suma Automática de Cuota + Radas + Consumos.
- * Cumple con el requerimiento de que el estado inicial de la factura nace como 'Pendiente'.
+ * Resumen de cargos (Cuota + Radas + Consumos). Si la factura ya fue emitida, se muestra su estado real
+ * y el botón de emitir queda deshabilitado.
  */
 @Composable
 fun CardResumenCargosConsolidados(
     factura: FacturaMensual,
+    yaEmitida: Boolean,
     emitiendo: Boolean,
     onEmitirFactura: () -> Unit,
     onVerDetalleCompleto: () -> Unit
 ) {
+    val estadoTexto = factura.estadoEfectivo()
+    val colorEstado = colorDeEstado(estadoTexto)
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -475,7 +546,7 @@ fun CardResumenCargosConsolidados(
             ) {
                 Column {
                     Text(
-                        text = "Factura Consolidada",
+                        text = if (yaEmitida) "Factura Emitida" else "Factura Consolidada",
                         color = Ink,
                         fontWeight = FontWeight.Bold,
                         fontSize = 17.sp
@@ -488,10 +559,9 @@ fun CardResumenCargosConsolidados(
                     )
                 }
 
-                // Objetivo Clave: El estado de la factura nace obligatoriamente como 'Pendiente'
                 Surface(
-                    color = Color(0xFFFFA000).copy(alpha = 0.2f),
-                    border = BorderStroke(1.dp, Color(0xFFFFA000)),
+                    color = colorEstado.copy(alpha = 0.2f),
+                    border = BorderStroke(1.dp, colorEstado),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Row(
@@ -502,12 +572,12 @@ fun CardResumenCargosConsolidados(
                             modifier = Modifier
                                 .size(6.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFFFFA000))
+                                .background(colorEstado)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Estado: ${factura.estado.uppercase()}",
-                            color = Color(0xFFFFA000),
+                            text = "Estado: ${estadoTexto.uppercase()}",
+                            color = colorEstado,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp
                         )
@@ -517,7 +587,6 @@ fun CardResumenCargosConsolidados(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // TABLA RESUMEN DE LAS 3 FUENTES DE CARGO
             Surface(
                 color = Navy900,
                 shape = RoundedCornerShape(12.dp),
@@ -525,48 +594,26 @@ fun CardResumenCargosConsolidados(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    // 1. Cuota Social
-                    FilaSubtotalCargo(
-                        icono = Icons.Default.Description,
-                        titulo = "Cuota Social y Mantenimiento",
-                        monto = factura.montoCuota
-                    )
+                    FilaSubtotalCargo(Icons.Default.Description, "Cuota Social y Mantenimiento", factura.montoCuota)
                     HorizontalDivider(color = Navy700, modifier = Modifier.padding(vertical = 8.dp))
 
-                    // 2. Radas / Amarres
-                    FilaSubtotalCargo(
-                        icono = Icons.Default.Anchor,
-                        titulo = "Radas y Amarres Activos",
-                        monto = factura.montoRadas
-                    )
+                    FilaSubtotalCargo(Icons.Default.Anchor, "Radas y Amarres Activos", factura.montoRadas)
                     HorizontalDivider(color = Navy700, modifier = Modifier.padding(vertical = 8.dp))
 
-                    // 3. Consumos y Servicios
-                    FilaSubtotalCargo(
-                        icono = Icons.Default.Restaurant,
-                        titulo = "Consumos del Mes (Servicios)",
-                        monto = factura.montoConsumos
+                    FilaSubtotalCargo(Icons.Default.Restaurant, "Consumos Entregados (Servicios)", factura.montoConsumos)
+                    HorizontalDivider(
+                        color = Gold500.copy(alpha = 0.5f),
+                        thickness = 1.5.dp,
+                        modifier = Modifier.padding(vertical = 8.dp)
                     )
-                    HorizontalDivider(color = Gold500.copy(alpha = 0.5f), thickness = 1.5.dp, modifier = Modifier.padding(vertical = 8.dp))
 
-                    // TOTAL CONSOLIDADO
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "TOTAL CONSOLIDADO DEL MES:",
-                            color = Ink,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
-                        Text(
-                            text = "S/ ${String.format(Locale.US, "%.2f", factura.total)}",
-                            color = Gold500,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp
-                        )
+                        Text("TOTAL CONSOLIDADO DEL MES:", color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(monto(factura.total), color = Gold500, fontWeight = FontWeight.Bold, fontSize = 19.sp)
                     }
                 }
             }
@@ -583,26 +630,35 @@ fun CardResumenCargosConsolidados(
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(imageVector = Icons.Default.Description, contentDescription = null, tint = Gold500, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Description, null, tint = Gold500, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Ver Vista Previa", color = Ink, fontSize = 12.sp)
+                    Text(if (yaEmitida) "Ver Factura" else "Ver Vista Previa", color = Ink, fontSize = 12.sp)
                 }
 
                 Button(
                     onClick = onEmitirFactura,
-                    enabled = !emitiendo,
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold500),
+                    enabled = !emitiendo && !yaEmitida,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Gold500,
+                        disabledContainerColor = Navy700
+                    ),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.weight(1.3f)
                 ) {
-                    if (emitiendo) {
-                        CircularProgressIndicator(color = Navy900, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Emitiendo...", color = Navy900, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    } else {
-                        Icon(imageVector = Icons.Default.ReceiptLong, contentDescription = null, tint = Navy900, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Emitir Factura", color = Navy900, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    when {
+                        emitiendo -> {
+                            CircularProgressIndicator(color = Navy900, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Emitiendo...", color = Navy900, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                        yaEmitida -> {
+                            Text("Ya emitida en este periodo", color = Muted, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                        else -> {
+                            Icon(Icons.AutoMirrored.Filled.ReceiptLong, null, tint = Navy900, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Emitir Factura", color = Navy900, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
                     }
                 }
             }
@@ -612,7 +668,7 @@ fun CardResumenCargosConsolidados(
 
 @Composable
 fun FilaSubtotalCargo(
-    icono: androidx.compose.ui.graphics.vector.ImageVector,
+    icono: ImageVector,
     titulo: String,
     monto: Double
 ) {
@@ -622,22 +678,14 @@ fun FilaSubtotalCargo(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(imageVector = icono, contentDescription = null, tint = Gold500, modifier = Modifier.size(16.dp))
+            Icon(icono, null, tint = Gold500, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text(text = titulo, color = Ink, fontSize = 13.sp)
+            Text(titulo, color = Ink, fontSize = 13.sp)
         }
-        Text(
-            text = "S/ ${String.format(Locale.US, "%.2f", monto)}",
-            color = Ink,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp
-        )
+        Text(monto(monto), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
     }
 }
 
-/**
- * Tarjeta de cada item desglosado.
- */
 @Composable
 fun ItemCargoDesglosadoCard(item: ItemDesglose) {
     val (colorCategoria, icono) = when (item.categoria) {
@@ -665,38 +713,21 @@ fun ItemCargoDesglosadoCard(item: ItemDesglose) {
                     .background(colorCategoria.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(imageVector = icono, contentDescription = null, tint = colorCategoria, modifier = Modifier.size(18.dp))
+                Icon(icono, null, tint = colorCategoria, modifier = Modifier.size(18.dp))
             }
 
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.concepto,
-                    color = Ink,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp
-                )
-                Text(
-                    text = item.detalle,
-                    color = Muted,
-                    fontSize = 11.sp
-                )
+                Text(item.concepto, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(item.detalle, color = Muted, fontSize = 11.sp)
             }
 
-            Text(
-                text = "S/ ${String.format(Locale.US, "%.2f", item.monto)}",
-                color = Gold500,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp
-            )
+            Text(monto(item.monto), color = Gold500, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
     }
 }
 
-/**
- * PESTAÑA 2: Historial de facturas emitidas del periodo.
- */
 @Composable
 fun FacturasEmitidasView(
     cargando: Boolean,
@@ -719,11 +750,16 @@ fun FacturasEmitidasView(
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(imageVector = Icons.Default.Receipt, contentDescription = null, tint = Muted, modifier = Modifier.size(48.dp))
+                Icon(Icons.Default.Receipt, null, tint = Muted, modifier = Modifier.size(48.dp))
                 Spacer(modifier = Modifier.height(12.dp))
                 Text("No hay facturas emitidas en este periodo", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Usa la pestaña 'Consolidar Cargos' para generar facturas unificadas.", color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+                Text(
+                    "Usa la pestaña 'Consolidar Cargos' para generar facturas unificadas.",
+                    color = Muted,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center
+                )
             }
         }
         return
@@ -752,11 +788,8 @@ fun CardFacturaEmitidaItem(
     onVer: () -> Unit,
     onMarcarPagada: () -> Unit
 ) {
-    val (colorEstado, textoEstado) = when (factura.estado.lowercase()) {
-        "pagada" -> Color(0xFF4CAF50) to "PAGADA"
-        "vencida" -> Color(0xFFE57373) to "VENCIDA"
-        else -> Color(0xFFFFA000) to "PENDIENTE"
-    }
+    val estadoTexto = factura.estadoEfectivo()
+    val colorEstado = colorDeEstado(estadoTexto)
 
     Card(
         modifier = Modifier
@@ -776,13 +809,8 @@ fun CardFacturaEmitidaItem(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = factura.numeroFactura,
-                        color = Gold500,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(factura.numeroFactura, color = Gold500, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Text(
                         text = "${factura.socioNombre} (${factura.socioDni})",
                         color = Ink,
@@ -797,7 +825,7 @@ fun CardFacturaEmitidaItem(
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
-                        text = textoEstado,
+                        text = estadoTexto.uppercase(),
                         color = colorEstado,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp,
@@ -814,16 +842,14 @@ fun CardFacturaEmitidaItem(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Cuota: S/. ${factura.montoCuota.toInt()} · Radas: S/. ${factura.montoRadas.toInt()} · Cons.: S/. ${factura.montoConsumos.toInt()}",
+                    text = "Cuota: S/ ${String.format(Locale.US, "%.2f", factura.montoCuota)} · " +
+                            "Radas: S/ ${String.format(Locale.US, "%.2f", factura.montoRadas)} · " +
+                            "Cons.: S/ ${String.format(Locale.US, "%.2f", factura.montoConsumos)}",
                     color = Muted,
-                    fontSize = 11.sp
+                    fontSize = 11.sp,
+                    modifier = Modifier.weight(1f)
                 )
-                Text(
-                    text = "S/ ${String.format(Locale.US, "%.2f", factura.total)}",
-                    color = Gold500,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
+                Text(monto(factura.total), color = Gold500, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -841,10 +867,11 @@ fun CardFacturaEmitidaItem(
                     Text("Ver Detalle", color = Ink, fontSize = 12.sp)
                 }
 
-                if (factura.estado.equals("pendiente", ignoreCase = true)) {
+                // Se puede registrar pago tanto de pendientes como de vencidas
+                if (estadoTexto != "Pagada") {
                     Button(
                         onClick = onMarcarPagada,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)),
+                        colors = ButtonDefaults.buttonColors(containerColor = ColorPagada),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
@@ -857,7 +884,8 @@ fun CardFacturaEmitidaItem(
 }
 
 /**
- * Modal tipo Comprobante / Factura Oficial con Detalle Desglosado Completo.
+ * Comprobante con detalle completo. Si la factura aún no está emitida (id vacío) es solo vista previa:
+ * no se puede marcar como pagada.
  */
 @Composable
 fun DialogFacturaOficial(
@@ -866,6 +894,8 @@ fun DialogFacturaOficial(
     onMarcarPagada: () -> Unit
 ) {
     val context = LocalContext.current
+    val esVistaPrevia = factura.id.isBlank()
+    val estadoTexto = factura.estadoEfectivo()
     val formatoFecha = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
     val fechaEmisionStr = remember(factura.fechaEmision) {
         if (factura.fechaEmision > 0) formatoFecha.format(Date(factura.fechaEmision)) else "Hoy"
@@ -889,14 +919,13 @@ fun DialogFacturaOficial(
                     .padding(20.dp)
                     .verticalScroll(rememberScrollState())
             ) {
-                // Cabecera con membrete oficial
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Default.Anchor, contentDescription = null, tint = Gold500, modifier = Modifier.size(24.dp))
+                        Icon(Icons.Default.Anchor, null, tint = Gold500, modifier = Modifier.size(24.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text("CLUB NÁUTICO POSEIDÓN", color = Gold500, fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -904,7 +933,7 @@ fun DialogFacturaOficial(
                         }
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Cerrar", tint = Muted)
+                        Icon(Icons.Default.Close, "Cerrar", tint = Muted)
                     }
                 }
 
@@ -912,9 +941,8 @@ fun DialogFacturaOficial(
                 HorizontalDivider(color = Gold500.copy(alpha = 0.5f))
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Ficha de Factura
                 Text(
-                    text = "FACTURA UNIFICADA MENSUAL",
+                    text = if (esVistaPrevia) "VISTA PREVIA - FACTURA MENSUAL" else "FACTURA UNIFICADA MENSUAL",
                     color = Ink,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
@@ -932,7 +960,6 @@ fun DialogFacturaOficial(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Datos del Socio
                 Surface(
                     color = Navy900,
                     shape = RoundedCornerShape(10.dp),
@@ -946,14 +973,20 @@ fun DialogFacturaOficial(
                         Spacer(modifier = Modifier.height(6.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Emisión: $fechaEmisionStr", color = Muted, fontSize = 11.sp)
-                            Text("Vence: $fechaVencimientoStr", color = Color(0xFFFFA000), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Text("Vence: $fechaVencimientoStr", color = ColorPendiente, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            "Estado: ${estadoTexto.uppercase()}",
+                            color = colorDeEstado(estadoTexto),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp
+                        )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Tabla de Desglose de Conceptos
                 Text("DETALLE DE CARGOS CONSOLIDADOS:", color = Gold500, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(6.dp))
 
@@ -969,48 +1002,44 @@ fun DialogFacturaOficial(
                             Text(item.concepto, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             Text(item.categoria, color = Muted, fontSize = 10.sp)
                         }
-                        Text("S/ ${String.format(Locale.US, "%.2f", item.monto)}", color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(monto(item.monto), color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
                     HorizontalDivider(color = Navy700.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 2.dp))
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Subtotal y Total
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Subtotal:", color = Muted, fontSize = 12.sp)
-                    Text("S/ ${String.format(Locale.US, "%.2f", factura.subtotal)}", color = Ink, fontSize = 12.sp)
+                    Text(monto(factura.subtotal), color = Ink, fontSize = 12.sp)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("TOTAL A PAGAR:", color = Gold500, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text("S/ ${String.format(Locale.US, "%.2f", factura.total)}", color = Gold500, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(monto(factura.total), color = Gold500, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Botones de acción
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
-                        onClick = {
-                            Toast.makeText(context, "Resumen de factura copiado / listo para imprimir", Toast.LENGTH_SHORT).show()
-                        },
+                        onClick = { compartirFactura(context, factura) },
                         border = BorderStroke(1.dp, Navy700),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(imageVector = Icons.Default.Share, contentDescription = null, tint = Gold500, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Share, null, tint = Gold500, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Compartir", color = Ink, fontSize = 12.sp)
                     }
 
-                    if (factura.estado.equals("pendiente", ignoreCase = true)) {
+                    if (!esVistaPrevia && estadoTexto != "Pagada") {
                         Button(
                             onClick = onMarcarPagada,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)),
+                            colors = ButtonDefaults.buttonColors(containerColor = ColorPagada),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f)
                         ) {
