@@ -23,16 +23,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Anchor
-import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DirectionsBoat
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.Receipt
-import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -55,7 +54,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.dsm.clubnauticoposeidon.ui.theme.Gold400
 import com.dsm.clubnauticoposeidon.ui.theme.Gold500
 import com.dsm.clubnauticoposeidon.ui.theme.Ink
 import com.dsm.clubnauticoposeidon.ui.theme.Muted
@@ -89,7 +87,7 @@ fun HomeFinanzasScreen(
     }
 
     val formatoSoles = remember {
-        NumberFormat.getCurrencyInstance(Locale("es", "PE"))
+        NumberFormat.getCurrencyInstance(Locale.Builder().setLanguage("es").setRegion("PE").build())
     }
 
     Box(
@@ -198,11 +196,9 @@ fun HomeFinanzasScreen(
                                 .fillMaxWidth()
                                 .padding(16.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = Icons.Default.TrendingUp,
+                                    imageVector = Icons.AutoMirrored.Filled.TrendingUp,
                                     contentDescription = null,
                                     tint = Gold500,
                                     modifier = Modifier.size(20.dp)
@@ -218,7 +214,7 @@ fun HomeFinanzasScreen(
 
                             Spacer(modifier = Modifier.height(16.dp))
 
-                            // Fila 1: Emitidas y Cobrado
+                            // Fila 1: Emitidas y Pagadas
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -260,9 +256,32 @@ fun HomeFinanzasScreen(
                                     icono = Icons.Default.Warning,
                                     titulo = "Vencidas",
                                     valor = "${resumen.totalVencidas}",
-                                    subtitulo = "",
+                                    subtitulo = formatoSoles.format(resumen.montoTotalVencido),
                                     color = Color(0xFFE57373),
                                     modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+                            HorizontalDivider(color = Navy700)
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // Total por cobrar (pendiente + vencido)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Por cobrar (pendiente + vencido)",
+                                    color = Muted,
+                                    fontSize = 12.sp
+                                )
+                                Text(
+                                    text = formatoSoles.format(resumen.montoPorCobrar),
+                                    color = Gold500,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
@@ -274,13 +293,13 @@ fun HomeFinanzasScreen(
                     MenuCardFinanzas(
                         titulo = "Facturación Mensual",
                         descripcion = "Consolida cuota, radas y consumos. Emite facturas individuales o en lote",
-                        icono = Icons.Default.ReceiptLong,
+                        icono = Icons.AutoMirrored.Filled.ReceiptLong,
                         destacado = true,
                         onClick = onNavigateToFacturacion
                     )
                 }
 
-                // ─── NOTIFICACIONES DE FACTURAS RECIENTES ───
+                // ─── ÚLTIMAS FACTURAS ───
                 item {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -339,7 +358,7 @@ fun HomeFinanzasScreen(
                         }
                     }
                 } else {
-                    items(ultimasFacturas) { factura ->
+                    items(ultimasFacturas, key = { it.id }) { factura ->
                         NotificacionFacturaCard(factura = factura, formatoSoles = formatoSoles)
                     }
                 }
@@ -421,11 +440,7 @@ fun StatMiniCard(
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = titulo,
-                    color = Muted,
-                    fontSize = 11.sp
-                )
+                Text(text = titulo, color = Muted, fontSize = 11.sp)
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -439,7 +454,9 @@ fun StatMiniCard(
                     text = subtitulo,
                     color = Ink,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -456,6 +473,7 @@ fun NotificacionFacturaCard(
         if (factura.fechaEmision > 0) formatoFecha.format(Date(factura.fechaEmision)) else "Reciente"
     }
 
+    // El ViewModel ya entrega el estado real (Pagada / Vencida / Pendiente)
     val (badgeColor, badgeText) = when (factura.estado.lowercase()) {
         "pagada" -> Color(0xFF4CAF50) to "Pagada"
         "vencida" -> Color(0xFFE57373) to "Vencida"
@@ -474,7 +492,6 @@ fun NotificacionFacturaCard(
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Ícono de factura
             Box(
                 modifier = Modifier
                     .size(40.dp)
@@ -492,7 +509,6 @@ fun NotificacionFacturaCard(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // Info principal
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = factura.numeroFactura.ifBlank { "Factura" },
@@ -518,7 +534,6 @@ fun NotificacionFacturaCard(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // Monto y estado
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = formatoSoles.format(factura.total),
