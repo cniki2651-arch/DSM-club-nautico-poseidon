@@ -18,19 +18,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.DirectionsBoat
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,28 +45,32 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dsm.clubnauticoposeidon.data.repository.CatalogoRepository
-import com.dsm.clubnauticoposeidon.data.repository.EmbarcacionLocalRepository
+import com.dsm.clubnauticoposeidon.data.repository.ConsumoRepository
+import com.dsm.clubnauticoposeidon.model.ItemCarrito
+import com.dsm.clubnauticoposeidon.ui.components.SelectorEmbarcacion
+import com.dsm.clubnauticoposeidon.ui.components.rememberEstadoEmbarcacion
 import com.dsm.clubnauticoposeidon.ui.theme.Gold500
 import com.dsm.clubnauticoposeidon.ui.theme.Navy900
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -108,21 +109,13 @@ fun LimpiezaScreen(
     onBackClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+    val scope = rememberCoroutineScope()
+    val usuario = FirebaseAuth.getInstance().currentUser
+    val uid = usuario?.uid.orEmpty()
 
-    // Naves del socio (copia local en Room, se refresca desde Firestore)
-    val embarcacionRepo = remember { EmbarcacionLocalRepository(context) }
-    val naves by remember(uid) { embarcacionRepo.observar(uid) }
-        .collectAsState(initial = emptyList())
-    LaunchedEffect(uid) {
-        if (uid.isNotBlank()) {
-            try {
-                embarcacionRepo.refrescar(uid)
-            } catch (_: Exception) {
-                // Sin internet: se usan las naves ya guardadas en el celular
-            }
-        }
-    }
+    // Selector de embarcación compartido con Catering, Suministros, etc.
+    val estadoEmbarcacion = rememberEstadoEmbarcacion(uid)
+    val naveElegida = estadoEmbarcacion.seleccionada
 
     // Servicios y precios desde el catálogo
     val platos by remember {
@@ -136,21 +129,14 @@ fun LimpiezaScreen(
 
     // Estados (se preservan al rotar la pantalla)
     var servicioSeleccionado by rememberSaveable { mutableStateOf("") }
-    var naveId by rememberSaveable { mutableStateOf("") }
     var fechaMillis by rememberSaveable { mutableStateOf<Long?>(null) }
     var hora by rememberSaveable { mutableStateOf<Int?>(null) }
     var minuto by rememberSaveable { mutableStateOf<Int?>(null) }
 
-    var menuNaves by remember { mutableStateOf(false) }
     var mostrarFecha by remember { mutableStateOf(false) }
     var mostrarHora by remember { mutableStateOf(false) }
+    var guardando by remember { mutableStateOf(false) }
 
-    // Si solo tiene una nave, queda seleccionada
-    LaunchedEffect(naves) {
-        if (naveId.isBlank() && naves.size == 1) naveId = naves.first().id
-    }
-
-    val naveElegida = naves.firstOrNull { it.id == naveId }
     val servicioElegido = servicios.firstOrNull { it.nombre == servicioSeleccionado }
     val total: Double? =
         if (servicioElegido != null && naveElegida != null) servicioElegido.precios[naveElegida.tipo] else null
@@ -162,7 +148,7 @@ fun LimpiezaScreen(
     val horaTexto = if (hora != null && minuto != null) "%02d:%02d".format(hora, minuto) else ""
 
     val isFormValid = servicioElegido != null && naveElegida != null &&
-            fechaMillis != null && hora != null && total != null
+            fechaMillis != null && hora != null && total != null && !guardando
 
     val textFieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = Gold500,
@@ -173,9 +159,7 @@ fun LimpiezaScreen(
         focusedLabelColor = Gold500,
         unfocusedLabelColor = Color.LightGray,
         focusedLeadingIconColor = Gold500,
-        unfocusedLeadingIconColor = Color.LightGray,
-        focusedTrailingIconColor = Gold500,
-        unfocusedTrailingIconColor = Color.LightGray
+        unfocusedLeadingIconColor = Color.LightGray
     )
 
     Scaffold(
@@ -212,50 +196,8 @@ fun LimpiezaScreen(
         ) {
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 1. Nave
-            Text(
-                text = "Seleccione su embarcación",
-                color = Color.LightGray,
-                fontSize = 16.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Box(modifier = Modifier.fillMaxWidth()) {
-                CampoSelector(
-                    valor = naveElegida?.let { "${it.nombreNave} · ${it.matricula}" }.orEmpty(),
-                    etiqueta = "Embarcación",
-                    icono = Icons.Default.DirectionsBoat,
-                    colors = textFieldColors,
-                    habilitado = naves.isNotEmpty(),
-                    trailing = Icons.Default.ArrowDropDown,
-                    onClick = { menuNaves = true }
-                )
-                DropdownMenu(
-                    expanded = menuNaves,
-                    onDismissRequest = { menuNaves = false }
-                ) {
-                    naves.forEach { nave ->
-                        DropdownMenuItem(
-                            text = { Text("${nave.nombreNave} · ${nave.matricula}") },
-                            onClick = {
-                                naveId = nave.id
-                                menuNaves = false
-                            }
-                        )
-                    }
-                }
-            }
-            if (naves.isEmpty()) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "No tiene embarcaciones registradas. Regístrela en Mis Naves.",
-                    color = Color(0xFFEF9A9A),
-                    fontSize = 13.sp,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            // 1. Nave (solo se elige entre las registradas)
+            SelectorEmbarcacion(estado = estadoEmbarcacion, enabled = !guardando)
 
             Spacer(modifier = Modifier.height(24.dp))
 
@@ -281,6 +223,7 @@ fun LimpiezaScreen(
 
                 OutlinedButton(
                     onClick = { servicioSeleccionado = servicio.nombre },
+                    enabled = !guardando,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 6.dp),
@@ -336,6 +279,7 @@ fun LimpiezaScreen(
                         etiqueta = "Fecha",
                         icono = Icons.Default.CalendarToday,
                         colors = textFieldColors,
+                        habilitado = !guardando,
                         onClick = { mostrarFecha = true }
                     )
                 }
@@ -345,6 +289,7 @@ fun LimpiezaScreen(
                         etiqueta = "Hora",
                         icono = Icons.Default.Schedule,
                         colors = textFieldColors,
+                        habilitado = !guardando,
                         onClick = { mostrarHora = true }
                     )
                 }
@@ -390,13 +335,40 @@ fun LimpiezaScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            // Botón principal
+            // Botón principal: guarda el pedido igual que Catering (Room + sincronización)
             Button(
                 onClick = {
-                    // TODO: guardar el pedido (servicio, nave, fecha, hora y precio).
-                    // Falta copiar el mecanismo que usa Catering para guardar consumos.
-                    Toast.makeText(context, "Servicio programado", Toast.LENGTH_SHORT).show()
-                    onBackClick()
+                    if (servicioElegido == null || total == null || naveElegida == null) return@Button
+                    guardando = true
+                    scope.launch {
+                        try {
+                            // La fecha y hora programadas viajan en el nombre del ítem, para que
+                            // el personal y el historial las vean sin cambiar el esquema de Room.
+                            // servicioId queda en null, igual que en Catering
+                            val item = ItemCarrito(
+                                nombre = "${servicioElegido.nombre} · Programado: $fechaTexto $horaTexto",
+                                precioUnitario = total,
+                                cantidad = 1
+                            )
+                            ConsumoRepository(context).registrarPedido(
+                                socioUid = uid,
+                                correo = usuario?.email.orEmpty(),
+                                modulo = "limpieza",
+                                ubicacionRada = estadoEmbarcacion.ubicacionEntrega.orEmpty(),
+                                items = listOf(item)
+                            )
+                            Toast.makeText(context, "Servicio programado", Toast.LENGTH_SHORT).show()
+                            onBackClick()
+                        } catch (e: Exception) {
+                            Toast.makeText(
+                                context,
+                                "No se pudo programar el servicio: ${e.message}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } finally {
+                            guardando = false
+                        }
+                    }
                 },
                 enabled = isFormValid,
                 modifier = Modifier
@@ -409,12 +381,20 @@ fun LimpiezaScreen(
                 ),
                 shape = RoundedCornerShape(50)
             ) {
-                Text(
-                    text = if (total != null) "Programar Servicio · ${soles(total)}" else "Programar Servicio",
-                    color = if (isFormValid) Navy900 else Color.LightGray,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                if (guardando) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.dp,
+                        color = Navy900
+                    )
+                } else {
+                    Text(
+                        text = if (total != null) "Programar Servicio · ${soles(total)}" else "Programar Servicio",
+                        color = if (isFormValid) Navy900 else Color.LightGray,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(32.dp))
@@ -478,7 +458,7 @@ fun LimpiezaScreen(
     }
 }
 
-// Campo de solo lectura que abre un selector (menú, calendario u hora) al tocarlo
+// Campo de solo lectura que abre un selector (calendario u hora) al tocarlo
 @Composable
 private fun CampoSelector(
     valor: String,
@@ -486,8 +466,7 @@ private fun CampoSelector(
     icono: ImageVector,
     colors: TextFieldColors,
     onClick: () -> Unit,
-    habilitado: Boolean = true,
-    trailing: ImageVector? = null
+    habilitado: Boolean = true
 ) {
     Box {
         OutlinedTextField(
@@ -497,9 +476,6 @@ private fun CampoSelector(
             label = { Text(etiqueta) },
             leadingIcon = {
                 Icon(imageVector = icono, contentDescription = null, modifier = Modifier.size(20.dp))
-            },
-            trailingIcon = trailing?.let {
-                { Icon(imageVector = it, contentDescription = null) }
             },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
