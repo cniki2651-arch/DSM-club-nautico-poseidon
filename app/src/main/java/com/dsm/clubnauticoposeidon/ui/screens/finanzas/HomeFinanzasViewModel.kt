@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dsm.clubnauticoposeidon.data.repository.FacturacionRepository
+import com.dsm.clubnauticoposeidon.data.repository.PagosRepository
 import com.dsm.clubnauticoposeidon.model.FacturaMensual
 import com.dsm.clubnauticoposeidon.ui.screens.facturacion.estadoEfectivo
 import com.google.firebase.auth.FirebaseAuth
@@ -37,6 +38,12 @@ data class NotificacionFactura(
     val fechaEmision: Long = 0L
 )
 
+/** Pagos de consumos que el socio ya hizo y esperan la aprobación de Finanzas. */
+data class ResumenPagosPendientes(
+    val cantidad: Int = 0,
+    val monto: Double = 0.0
+)
+
 class HomeFinanzasViewModel : ViewModel() {
 
     private val db = FirebaseFirestore.getInstance()
@@ -44,6 +51,7 @@ class HomeFinanzasViewModel : ViewModel() {
 
     // Misma fuente de datos que la pantalla de Facturación: así ambas siempre coinciden
     private val facturacionRepository = FacturacionRepository()
+    private val pagosRepository = PagosRepository()
 
     private val _nombreUsuario = MutableStateFlow("Cargando...")
     val nombreUsuario: StateFlow<String> = _nombreUsuario
@@ -57,11 +65,15 @@ class HomeFinanzasViewModel : ViewModel() {
     private val _periodoActual = MutableStateFlow("")
     val periodoActual: StateFlow<String> = _periodoActual
 
+    private val _pagosPendientes = MutableStateFlow(ResumenPagosPendientes())
+    val pagosPendientes: StateFlow<ResumenPagosPendientes> = _pagosPendientes
+
     init {
         val periodo = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))
         _periodoActual.value = periodo
         cargarDatosUsuario()
         observarFacturasDelPeriodo(periodo)
+        observarPagosPendientes()
     }
 
     private fun cargarDatosUsuario() {
@@ -95,6 +107,18 @@ class HomeFinanzasViewModel : ViewModel() {
                 _resumen.value = calcularResumen(facturas)
                 // observarFacturas ya las entrega ordenadas de la más reciente a la más antigua
                 _ultimasFacturas.value = facturas.take(5).map { it.aNotificacion() }
+            }
+        }
+    }
+
+    /** Cuenta y suma los pagos en estado "por_confirmar" para el aviso del panel. */
+    private fun observarPagosPendientes() {
+        viewModelScope.launch {
+            pagosRepository.observarPagosPorConfirmar().collect { pagos ->
+                _pagosPendientes.value = ResumenPagosPendientes(
+                    cantidad = pagos.size,
+                    monto = pagos.sumOf { it.monto }
+                )
             }
         }
     }
