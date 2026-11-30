@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -48,6 +47,7 @@ fun ServiciosScreen(
     onNavigateToCatering: () -> Unit = {},
     onNavigateToLimpieza: () -> Unit = {},
     onNavigateToSuministros: () -> Unit = {},
+    // Se mantiene por compatibilidad con el NavHost; ya no se usa en esta pantalla
     onNavigateToAsistencia: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -113,15 +113,6 @@ fun ServiciosScreen(
                     descripcion = "Solicitud de agua potable, hielo y recarga de baterías.",
                     icono = Icons.Default.WaterDrop,
                     onClick = onNavigateToSuministros
-                )
-            }
-
-            item {
-                ServicioCard(
-                    titulo = "Asistencia en Muelle",
-                    descripcion = "Solicitar un marinero de guardia para apoyo en maniobras.",
-                    icono = Icons.Default.SupportAgent,
-                    onClick = onNavigateToAsistencia
                 )
             }
 
