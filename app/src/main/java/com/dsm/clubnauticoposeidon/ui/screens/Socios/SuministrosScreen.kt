@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.dsm.clubnauticoposeidon.ui.components.RecomendadosRow
 import com.dsm.clubnauticoposeidon.ui.components.SelectorEmbarcacion
 import com.dsm.clubnauticoposeidon.ui.components.rememberEstadoEmbarcacion
 import com.dsm.clubnauticoposeidon.ui.theme.Gold500
@@ -259,6 +260,15 @@ fun SuministrosScreen(
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    // HU11: recomendaciones para el socio (el LazyColumn ya tiene margen de 16.dp)
+                    item {
+                        RecomendadosRow(
+                            recomendaciones = ui.recomendaciones,
+                            onAgregar = { viewModel.agregar(it) },
+                            paddingHorizontal = 0.dp
+                        )
+                    }
+
                     items(ui.platosFiltrados) { producto ->
                         MenuItemCard(
                             nombre = producto.nombre,
