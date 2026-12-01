@@ -462,7 +462,12 @@ private fun PedidoCard(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    etiquetaPago(categoria)?.let { (texto, color) ->
+                    val etiqueta = if (pedido.puedePagar && pedido.pagoRechazo.isNotBlank()) {
+                        "Pago rechazado" to ColorError
+                    } else {
+                        etiquetaPago(categoria)
+                    }
+                    etiqueta?.let { (texto, color) ->
                         Text(text = texto, color = color, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     }
                 }
