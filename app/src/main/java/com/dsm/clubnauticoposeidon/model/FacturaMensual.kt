@@ -8,18 +8,23 @@ import com.google.firebase.firestore.PropertyName
  */
 data class ItemDesglose(
     var concepto: String = "",
-    var categoria: String = "", // "Cuota Social", "Rada / Amarre", "Consumo / Servicio"
+    var categoria: String = "", // "Cuota Social", "Rada / Amarre", "Consumo / Servicio", "Consumo pagado"
     var detalle: String = "",
     var monto: Double = 0.0,
 
-    // ID del documento en "solicitudes_servicios" (vacío para cuota y radas).
+    // ID del documento en "solicitudes_servicios" (vacío para cuota, radas y consumos informativos).
     // Sirve para marcar el consumo como 'facturado' al emitir la factura.
     @get:PropertyName("consumo_id") @set:PropertyName("consumo_id")
-    var consumoId: String = ""
+    var consumoId: String = "",
+
+    // true = consumo que el socio ya pagó antes de facturar (o cuyo pago está en revisión).
+    // Se muestra en la factura como referencia, pero NO suma al total.
+    @get:PropertyName("informativo") @set:PropertyName("informativo")
+    var informativo: Boolean = false
 )
 
 /**
- * Factura mensual unificada que consolida cuota, radas y consumos del socio (HU11).
+ * Factura mensual unificada que consolida cuota, radas y consumos del socio (HU12).
  * Colección Firestore: "facturas_mensuales"
  */
 data class FacturaMensual(
@@ -27,7 +32,7 @@ data class FacturaMensual(
     var id: String = "",
 
     @get:PropertyName("numero_factura") @set:PropertyName("numero_factura")
-    var numeroFactura: String = "",            // Ej. "FAC-202611-1234"
+    var numeroFactura: String = "",            // Ej. "FAC-202611-60749022"
 
     @get:PropertyName("socio_uid") @set:PropertyName("socio_uid")
     var socioUid: String = "",
@@ -52,6 +57,10 @@ data class FacturaMensual(
 
     @get:PropertyName("monto_consumos") @set:PropertyName("monto_consumos")
     var montoConsumos: Double = 0.0,
+
+    // Consumos del periodo que el socio pagó antes de facturar. Solo informativo: no entra en subtotal ni total.
+    @get:PropertyName("monto_pagado_anticipado") @set:PropertyName("monto_pagado_anticipado")
+    var montoPagadoAnticipado: Double = 0.0,
 
     var subtotal: Double = 0.0,
 
