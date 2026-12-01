@@ -462,12 +462,7 @@ private fun PedidoCard(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    val etiqueta = if (pedido.puedePagar && pedido.pagoRechazo.isNotBlank()) {
-                        "Pago rechazado" to ColorError
-                    } else {
-                        etiquetaPago(categoria)
-                    }
-                    etiqueta?.let { (texto, color) ->
+                    etiquetaPago(categoria)?.let { (texto, color) ->
                         Text(text = texto, color = color, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     }
                 }
@@ -690,8 +685,8 @@ private fun FacturaSocioCard(factura: FacturaMensual) {
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "S/ ${String.format("%.2f", item.monto)}",
-                            color = Color.LightGray,
+                            text = "S/ ${String.format("%.2f", item.monto)}" + if (item.informativo) " (pagado)" else "",
+                            color = if (item.informativo) ColorPagado else Color.LightGray,
                             fontSize = 14.sp,
                             maxLines = 1,
                             softWrap = false
@@ -699,6 +694,14 @@ private fun FacturaSocioCard(factura: FacturaMensual) {
                     }
                 }
 
+                if (factura.montoPagadoAnticipado > 0.0) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Los consumos pagados antes de facturar (S/ ${String.format("%.2f", factura.montoPagadoAnticipado)}) se muestran como referencia y no suman al total.",
+                        color = Color.LightGray,
+                        fontSize = 11.sp
+                    )
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
