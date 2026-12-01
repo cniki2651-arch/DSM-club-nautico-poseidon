@@ -3,6 +3,7 @@ package com.dsm.clubnauticoposeidon.data.repository
 import android.content.Context
 import android.util.Log
 import com.dsm.clubnauticoposeidon.data.local.AppDatabase
+import com.dsm.clubnauticoposeidon.data.local.aIdCategoria
 import com.dsm.clubnauticoposeidon.data.local.dao.CatalogoDao
 import com.dsm.clubnauticoposeidon.data.local.entity.CategoriaServicioEntity
 import com.dsm.clubnauticoposeidon.data.local.entity.ServicioEntity
@@ -16,7 +17,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import java.text.Normalizer
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -89,8 +89,8 @@ class CatalogoRepository(private val context: Context? = null) {
             } else {
                 // Primero las categorías y luego los servicios (clave foránea)
                 dao.guardarCategorias(
-                    vigentes.map { it.categoria.nombreCategoria() }.distinct().map { nombre ->
-                        CategoriaServicioEntity(id = idCategoria(modulo, nombre), nombre = nombre)
+                    vigentes.map { it.categoria }.distinctBy { it.aIdCategoria() }.map { cat ->
+                        CategoriaServicioEntity(id = cat.aIdCategoria(), nombre = cat.nombreCategoria())
                     }
                 )
                 dao.guardarServicios(vigentes.map { it.aEntidad() })
@@ -105,21 +105,11 @@ class CatalogoRepository(private val context: Context? = null) {
 
 // ───────────────────────── Conversiones Plato <-> Room ─────────────────────────
 
-private fun String.nombreCategoria(): String = ifBlank { "General" }
-
-/** Id estable de la categoría dentro de un módulo: "catering_bebidas". */
-private fun idCategoria(modulo: String, categoria: String): String {
-    val limpio = Normalizer.normalize(categoria.nombreCategoria(), Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "")
-        .lowercase()
-        .replace(Regex("[^a-z0-9]+"), "_")
-        .trim('_')
-    return "${modulo}_$limpio"
-}
+private fun String.nombreCategoria(): String = trim().ifBlank { "Sin categoría" }
 
 private fun Plato.aEntidad() = ServicioEntity(
     id = id,
-    categoriaId = idCategoria(modulo, categoria),
+    categoriaId = categoria.aIdCategoria(),
     nombre = nombre,
     descripcion = descripcion,
     precio = precio,
