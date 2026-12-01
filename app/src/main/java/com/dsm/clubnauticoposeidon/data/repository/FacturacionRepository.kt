@@ -88,15 +88,13 @@ class FacturacionRepository(
         return pago.isBlank() || pago == PAGO_POR_COBRAR
     }
 
-    /**
-     * Consumos del socio que se cobran en la factura del [periodo]:
-     *  - servicio ENTREGADO por el personal,
-     *  - pago por cobrar (no pagado ni pendiente de confirmación),
-     *  - entregado como máximo hasta el último día del periodo.
-     * Lo entregado en meses anteriores y no facturado también entra (no se pierde ningún cobro).
-     * Se busca por uid y por DNI y se unen sin repetir.
-     */
-    private suspend fun consumosPorFacturar(socio: UsuarioGestion, periodo: String): List<DocumentSnapshot> {
+    /** Primer instante del periodo (límite inferior, inclusivo). */
+    private fun inicioDelPeriodoMillis(periodo: String): Long =
+        YearMonth.parse(periodo).atDay(1)
+            .atStartOfDay(ZONA_CLUB).toInstant().toEpochMilli()
+
+    /** Todos los consumos del socio: se busca por uid y por DNI y se unen sin repetir. */
+    private suspend fun consumosDelSocio(socio: UsuarioGestion): List<DocumentSnapshot> {
         val encontrados = mutableMapOf<String, DocumentSnapshot>()
 
         if (socio.id.isNotBlank()) {
@@ -107,13 +105,43 @@ class FacturacionRepository(
             serviciosRef.whereEqualTo("dni_socio", socio.dni).get().await()
                 .documents.forEach { encontrados[it.id] = it }
         }
+        return encontrados.values.toList()
+    }
 
+    private fun estaEntregado(doc: DocumentSnapshot): Boolean =
+        doc.getString("estado").orEmpty().equals(ESTADO_ENTREGADO, ignoreCase = true)
+
+    /**
+     * Consumos que se COBRAN en la factura del [periodo]:
+     *  - servicio ENTREGADO por el personal,
+     *  - pago por cobrar (no pagado ni pendiente de confirmación),
+     *  - entregado como máximo hasta el último día del periodo.
+     * Lo entregado en meses anteriores y no facturado también entra (no se pierde ningún cobro).
+     */
+    private fun consumosPorFacturar(todos: List<DocumentSnapshot>, periodo: String): List<DocumentSnapshot> {
         val limite = limiteDelPeriodoMillis(periodo)
-        return encontrados.values
+        return todos
             .filter { doc ->
-                doc.getString("estado").orEmpty().equals(ESTADO_ENTREGADO, ignoreCase = true) &&
+                estaEntregado(doc) &&
                         estaPorCobrar(doc) &&
                         (fechaDeEntrega(doc)?.let { it < limite } ?: true)
+            }
+            .sortedBy { fechaDeEntrega(it) ?: 0L }
+    }
+
+    /**
+     * Consumos entregados DENTRO del periodo que el socio ya pagó (o cuyo pago está en revisión).
+     * Se muestran en la factura como referencia, pero no se cobran otra vez.
+     */
+    private fun consumosPagadosDelPeriodo(todos: List<DocumentSnapshot>, periodo: String): List<DocumentSnapshot> {
+        val inicio = inicioDelPeriodoMillis(periodo)
+        val limite = limiteDelPeriodoMillis(periodo)
+        return todos
+            .filter { doc ->
+                val pago = doc.getString("pago").orEmpty().lowercase()
+                estaEntregado(doc) &&
+                        (pago == PAGO_PAGADO || pago == PAGO_POR_CONFIRMAR) &&
+                        (fechaDeEntrega(doc)?.let { it in inicio until limite } ?: false)
             }
             .sortedBy { fechaDeEntrega(it) ?: 0L }
     }
@@ -197,8 +225,10 @@ class FacturacionRepository(
 
         // 3. Consumos entregados, por cobrar, hasta el fin del periodo
         var montoConsumos = 0.0
+        var montoPagadoAnticipado = 0.0
         try {
-            for (doc in consumosPorFacturar(socio, periodo)) {
+            val todos = consumosDelSocio(socio)
+            for (doc in consumosPorFacturar(todos, periodo)) {
                 val totalPagar = (doc.get("total_pagar") as? Number)?.toDouble() ?: 0.0
                 if (totalPagar > 0.0) {
                     val modulo = doc.getString("modulo")?.replaceFirstChar { it.uppercase() } ?: "Servicio"
@@ -211,6 +241,26 @@ class FacturacionRepository(
                             detalle = detalleConsumo(doc),
                             monto = totalPagar,
                             consumoId = doc.id // para marcarlo como facturado al emitir
+                        )
+                    )
+                }
+            }
+
+            // 3b. Consumos del periodo ya pagados: solo informativos, no suman al total
+            for (doc in consumosPagadosDelPeriodo(todos, periodo)) {
+                val totalPagar = (doc.get("total_pagar") as? Number)?.toDouble() ?: 0.0
+                if (totalPagar > 0.0) {
+                    val modulo = doc.getString("modulo")?.replaceFirstChar { it.uppercase() } ?: "Servicio"
+                    val enRevision = doc.getString("pago").orEmpty().equals(PAGO_POR_CONFIRMAR, ignoreCase = true)
+                    montoPagadoAnticipado += totalPagar
+
+                    itemsDesglose.add(
+                        ItemDesglose(
+                            concepto = "Consumo: $modulo (${if (enRevision) "pago en revisión" else "pagado"})",
+                            categoria = "Consumo pagado",
+                            detalle = detalleConsumo(doc),
+                            monto = totalPagar,
+                            informativo = true // sin consumoId: no se vuelve a tocar al emitir
                         )
                     )
                 }
@@ -237,6 +287,7 @@ class FacturacionRepository(
             montoCuota = montoCuota,
             montoRadas = montoRadas,
             montoConsumos = montoConsumos,
+            montoPagadoAnticipado = montoPagadoAnticipado,
             subtotal = total,
             total = total,
             estado = "Pendiente",
