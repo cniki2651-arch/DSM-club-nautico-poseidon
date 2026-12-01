@@ -1,7 +1,11 @@
 package com.dsm.clubnauticoposeidon.model
 
+import com.google.firebase.firestore.DocumentId
+
 // Plato del menú
 data class Plato(
+    // Id del documento en catalogo_servicios (Firestore lo rellena al leer)
+    @DocumentId val id: String = "",
     val nombre: String = "",
     val descripcion: String = "",
     val precio: Double = 0.0,
