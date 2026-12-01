@@ -122,7 +122,9 @@ private fun compartirFactura(context: Context, factura: FacturaMensual) {
         appendLine("Factura ${factura.numeroFactura} · Periodo ${factura.periodo}")
         appendLine("Socio: ${factura.socioNombre} (DNI ${factura.socioDni})")
         appendLine()
-        factura.items.forEach { appendLine("• ${it.concepto}  ${monto(it.monto)}") }
+        factura.items.forEach {
+            appendLine("• ${it.concepto}  ${monto(it.monto)}" + if (it.informativo) " (ya pagado, no suma al total)" else "")
+        }
         appendLine()
         appendLine("TOTAL: ${monto(factura.total)}")
         append("Estado: ${factura.estadoEfectivo()}")
@@ -180,7 +182,7 @@ fun ConsolidacionFacturacionScreen(
                                 border = BorderStroke(1.dp, Gold500.copy(alpha = 0.5f))
                             ) {
                                 Text(
-                                    text = "HU11",
+                                    text = "HU12",
                                     color = Gold500,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
@@ -601,6 +603,28 @@ fun CardResumenCargosConsolidados(
                     HorizontalDivider(color = Navy700, modifier = Modifier.padding(vertical = 8.dp))
 
                     FilaSubtotalCargo(Icons.Default.Restaurant, "Consumos Entregados (Servicios)", factura.montoConsumos)
+                    if (factura.montoPagadoAnticipado > 0.0) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Ya pagados antes de facturar (no suman)",
+                                color = Muted,
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = monto(factura.montoPagadoAnticipado),
+                                color = Muted,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                     HorizontalDivider(
                         color = Gold500.copy(alpha = 0.5f),
                         thickness = 1.5.dp,
@@ -688,9 +712,10 @@ fun FilaSubtotalCargo(
 
 @Composable
 fun ItemCargoDesglosadoCard(item: ItemDesglose) {
-    val (colorCategoria, icono) = when (item.categoria) {
-        "Cuota Social" -> Gold500 to Icons.Default.Description
-        "Rada / Amarre" -> Color(0xFF64B5F6) to Icons.Default.Anchor
+    val (colorCategoria, icono) = when {
+        item.informativo -> Color(0xFF66BB6A) to Icons.Default.Restaurant
+        item.categoria == "Cuota Social" -> Gold500 to Icons.Default.Description
+        item.categoria == "Rada / Amarre" -> Color(0xFF64B5F6) to Icons.Default.Anchor
         else -> Color(0xFF81C784) to Icons.Default.Restaurant
     }
 
@@ -723,7 +748,14 @@ fun ItemCargoDesglosadoCard(item: ItemDesglose) {
                 Text(item.detalle, color = Muted, fontSize = 11.sp)
             }
 
-            Text(monto(item.monto), color = Gold500, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            if (item.informativo) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(monto(item.monto), color = Muted, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                    Text("No suma al total", color = Muted, fontSize = 10.sp)
+                }
+            } else {
+                Text(monto(item.monto), color = Gold500, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
+            }
         }
     }
 }
@@ -1002,7 +1034,11 @@ fun DialogFacturaOficial(
                             Text(item.concepto, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             Text(item.categoria, color = Muted, fontSize = 10.sp)
                         }
-                        Text(monto(item.monto), color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        if (item.informativo) {
+                            Text("${monto(item.monto)} (pagado)", color = Muted, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        } else {
+                            Text(monto(item.monto), color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
                     }
                     HorizontalDivider(color = Navy700.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 2.dp))
                 }
