@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dsm.clubnauticoposeidon.model.Plato
@@ -33,7 +34,8 @@ import com.dsm.clubnauticoposeidon.ui.theme.Navy900
 fun RecomendadosRow(
     recomendaciones: List<Recomendacion>,
     onAgregar: (Plato) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    paddingHorizontal: Dp = 16.dp
 ) {
     if (recomendaciones.isEmpty()) return
 
@@ -43,11 +45,11 @@ fun RecomendadosRow(
             color = Gold500,
             fontWeight = FontWeight.Bold,
             fontSize = 18.sp,
-            modifier = Modifier.padding(horizontal = 16.dp)
+            modifier = Modifier.padding(horizontal = paddingHorizontal)
         )
         Spacer(modifier = Modifier.height(8.dp))
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
+            contentPadding = PaddingValues(horizontal = paddingHorizontal),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(recomendaciones, key = { it.plato.id }) { r ->
