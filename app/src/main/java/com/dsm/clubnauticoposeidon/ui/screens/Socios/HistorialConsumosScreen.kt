@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,19 +28,26 @@ import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,15 +76,35 @@ fun HistorialConsumosScreen(
     val pedidos by viewModel.pedidos.collectAsState()
     val cargando by viewModel.cargando.collectAsState()
     val error by viewModel.error.collectAsState()
+    val seleccionados by viewModel.seleccionados.collectAsState()
+    val enviando by viewModel.enviando.collectAsState()
+    val mensaje by viewModel.mensaje.collectAsState()
 
-    val filtros = listOf("todos", "pendiente", "entregado", "facturado")
+    val filtros = listOf("todos", "por pagar", "pendiente", "entregado", "facturado")
     var filtro by remember { mutableStateOf("todos") }
+    var mostrarPago by remember { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
 
     val filtrados = remember(pedidos, filtro) {
-        if (filtro == "todos") pedidos
-        else pedidos.filter { it.estado.equals(filtro, ignoreCase = true) }
+        when (filtro) {
+            "todos" -> pedidos
+            "por pagar" -> pedidos.filter { it.puedePagar }
+            else -> pedidos.filter { it.estado.equals(filtro, ignoreCase = true) }
+        }
     }
     val total = filtrados.sumOf { it.total }
+
+    // Consumos que el socio puede pagar y los que tiene marcados
+    val pagables = remember(pedidos) { pedidos.filter { it.puedePagar } }
+    val seleccion = remember(pagables, seleccionados) { pagables.filter { it.id in seleccionados } }
+    val totalSeleccion = seleccion.sumOf { it.total }
+
+    LaunchedEffect(mensaje) {
+        mensaje?.let {
+            snackbar.showSnackbar(it)
+            viewModel.mensajeMostrado()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -100,6 +128,43 @@ fun HistorialConsumosScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Navy900)
             )
         },
+        bottomBar = {
+            if (pagables.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = { viewModel.alternarTodos(pagables.map { it.id }) }) {
+                        Text(
+                            text = if (seleccion.size == pagables.size) "Quitar todo" else "Seleccionar todo",
+                            color = Gold500
+                        )
+                    }
+                    Button(
+                        onClick = { mostrarPago = true },
+                        enabled = seleccion.isNotEmpty(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Gold500,
+                            contentColor = Navy900,
+                            disabledContainerColor = Color.Gray.copy(alpha = 0.4f),
+                            disabledContentColor = Color.LightGray
+                        )
+                    ) {
+                        Text(
+                            text = if (seleccion.isEmpty()) "Pagar"
+                            else "Pagar S/ ${String.format("%.2f", totalSeleccion)}",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
         containerColor = Navy900
     ) { paddingValues ->
         Column(
@@ -196,7 +261,11 @@ fun HistorialConsumosScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(filtrados, key = { it.id }) { pedido ->
-                            PedidoCard(pedido)
+                            PedidoCard(
+                                pedido = pedido,
+                                seleccionado = pedido.id in seleccionados,
+                                onToggle = { viewModel.alternar(pedido.id) }
+                            )
                         }
                         item { Spacer(modifier = Modifier.height(24.dp)) }
                     }
@@ -204,12 +273,29 @@ fun HistorialConsumosScreen(
             }
         }
     }
+
+    if (mostrarPago) {
+        PagoConsumosSheet(
+            total = totalSeleccion,
+            cantidad = seleccion.size,
+            enviando = enviando,
+            onDismiss = { mostrarPago = false },
+            onPagar = { metodo, marca, ultimos4, referencia ->
+                viewModel.pagar(metodo, marca, ultimos4, referencia) { mostrarPago = false }
+            }
+        )
+    }
 }
 
 @Composable
-private fun PedidoCard(pedido: PedidoHistorial) {
+private fun PedidoCard(
+    pedido: PedidoHistorial,
+    seleccionado: Boolean,
+    onToggle: () -> Unit
+) {
     var expandido by remember { mutableStateOf(false) }
     val formato = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("es", "PE")) }
+    val etiquetaPago = etiquetaPago(pedido)
 
     Card(
         modifier = Modifier
@@ -220,6 +306,17 @@ private fun PedidoCard(pedido: PedidoHistorial) {
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (pedido.puedePagar) {
+                    Checkbox(
+                        checked = seleccionado,
+                        onCheckedChange = { onToggle() },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = Gold500,
+                            uncheckedColor = Color.Gray,
+                            checkmarkColor = Navy900
+                        )
+                    )
+                }
                 Icon(
                     imageVector = iconoModulo(pedido.modulo),
                     contentDescription = null,
@@ -253,7 +350,25 @@ private fun PedidoCard(pedido: PedidoHistorial) {
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
+                    if (etiquetaPago != null) {
+                        Text(
+                            text = etiquetaPago.first,
+                            color = etiquetaPago.second,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
+            }
+
+            // Finanzas rechazó el último pago: el socio ve el motivo y puede volver a pagar
+            if (pedido.puedePagar && pedido.pagoRechazo.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Pago rechazado: ${pedido.pagoRechazo}",
+                    color = Color(0xFFE57373),
+                    fontSize = 12.sp
+                )
             }
 
             // Pedido guardado en el celular que todavía no llegó al club
@@ -325,6 +440,16 @@ private fun PedidoCard(pedido: PedidoHistorial) {
                 }
             }
         }
+    }
+}
+
+/** Estado del pago, solo para consumos entregados (los facturados se cobran con la factura). */
+private fun etiquetaPago(pedido: PedidoHistorial): Pair<String, Color>? {
+    if (!pedido.estado.equals("entregado", ignoreCase = true)) return null
+    return when {
+        pedido.pago.equals("pagado", ignoreCase = true) -> "Pagado" to Color(0xFF66BB6A)
+        pedido.pago.equals("por_confirmar", ignoreCase = true) -> "En revisión" to Color(0xFF4FC3F7)
+        else -> "Por pagar" to Color(0xFFFFA726)
     }
 }
 
