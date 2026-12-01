@@ -1,25 +1,24 @@
 package com.dsm.clubnauticoposeidon.ui.screens.Socios
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dsm.clubnauticoposeidon.data.local.AppDatabase
 import com.dsm.clubnauticoposeidon.data.repository.PagosRepository
+import com.dsm.clubnauticoposeidon.model.FacturaMensual
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
-
 
 data class ItemPedidoHistorial(
     val nombre: String,
@@ -37,22 +36,38 @@ data class PedidoHistorial(
     val ubicacion: String,
     val items: List<ItemPedidoHistorial>,
     val pendienteDeEnvio: Boolean,
-    val pago: String = "",          // "", por_cobrar, por_confirmar, pagado
-    val pagoRechazo: String = ""    // motivo si Finanzas rechazó el último pago
-) {
-    /** Se puede pagar: entregado, ya en el servidor y sin pago hecho ni en revisión. */
-    val puedePagar: Boolean
-        get() = !pendienteDeEnvio &&
-                estado.equals("entregado", ignoreCase = true) &&
-                (pago.isBlank() || pago.equals("por_cobrar", ignoreCase = true))
+    // Pago del consumo (campos nuevos; vacíos en pedidos antiguos = por cobrar)
+    val pago: String = "",
+    val pagoId: String = "",
+    val pagoRechazo: String = "",
+    val facturaId: String = ""
+)
+
+private val ESTADOS_CANCELADOS = setOf("cancelado", "cancelada", "rechazado", "rechazada", "anulado", "anulada")
+
+/** Entregado y todavía sin pagar (ni en revisión ni facturado). */
+val PedidoHistorial.puedePagar: Boolean
+    get() = estado.equals("entregado", ignoreCase = true) &&
+            !pendienteDeEnvio &&
+            (pago.isBlank() || pago == "por_cobrar")
+
+/**
+ * Categoría para los filtros:
+ * facturado | pagado | en_revision | por_pagar | cancelado | en_proceso (todo lo que aún no se entregó)
+ */
+fun PedidoHistorial.categoria(): String = when {
+    estado.equals("facturado", ignoreCase = true) -> "facturado"
+    pago == "pagado" -> "pagado"
+    pago == "por_confirmar" -> "en_revision"
+    estado.equals("entregado", ignoreCase = true) -> "por_pagar"
+    estado.lowercase() in ESTADOS_CANCELADOS -> "cancelado"
+    else -> "en_proceso"
 }
-
-
 
 class HistorialConsumosViewModel(app: Application) : AndroidViewModel(app) {
 
     private val dao = AppDatabase.get(app).consumoDao()
-    private val pagosRepository = PagosRepository()
+    private val pagosRepo = PagosRepository()
 
     private val _nube = MutableStateFlow<List<PedidoHistorial>>(emptyList())
     private val _locales = MutableStateFlow<List<PedidoHistorial>>(emptyList())
@@ -71,25 +86,44 @@ class HistorialConsumosViewModel(app: Application) : AndroidViewModel(app) {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
-    // ───── Pago de consumos ─────
+    // Facturas mensuales del socio
+    private val _facturas = MutableStateFlow<List<FacturaMensual>>(emptyList())
+    val facturas: StateFlow<List<FacturaMensual>> = _facturas
 
-    private val _seleccionados = MutableStateFlow<Set<String>>(emptySet())
-    val seleccionados: StateFlow<Set<String>> = _seleccionados
+    private val _cargandoFacturas = MutableStateFlow(true)
+    val cargandoFacturas: StateFlow<Boolean> = _cargandoFacturas
 
-    private val _enviando = MutableStateFlow(false)
-    val enviando: StateFlow<Boolean> = _enviando
+    private val _errorFacturas = MutableStateFlow<String?>(null)
+    val errorFacturas: StateFlow<String?> = _errorFacturas
+
+    // Pago
+    private val _pagando = MutableStateFlow(false)
+    val pagando: StateFlow<Boolean> = _pagando
 
     private val _mensaje = MutableStateFlow<String?>(null)
     val mensaje: StateFlow<String?> = _mensaje
 
+    private var socioDni = ""
+    private var socioNombre = ""
+
     private var registro: ListenerRegistration? = null
+    private var registroFacturas: ListenerRegistration? = null
 
     init {
         val uid = FirebaseAuth.getInstance().currentUser?.uid
         if (uid == null) {
             _cargando.value = false
+            _cargandoFacturas.value = false
             _error.value = "Inicia sesión para ver tu historial"
         } else {
+            val db = FirebaseFirestore.getInstance()
+
+            // Datos del socio (se guardan en el registro del pago)
+            db.collection("usuarios").document(uid).get().addOnSuccessListener { d ->
+                socioDni = d.getString("dni").orEmpty()
+                socioNombre = "${d.getString("nombre").orEmpty()} ${d.getString("apellidos").orEmpty()}".trim()
+            }
+
             // 1) SQLite: funciona sin internet y se actualiza solo
             viewModelScope.launch {
                 dao.pendientesDe(uid).collect { lista ->
@@ -111,10 +145,8 @@ class HistorialConsumosViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
 
-            // 2) Firestore: pedidos ya enviados.
-
-            registro = FirebaseFirestore.getInstance()
-                .collection("solicitudes_servicios")
+            // 2) Firestore: pedidos ya enviados
+            registro = db.collection("solicitudes_servicios")
                 .whereEqualTo("uid_socio", uid)
                 .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, e ->
                     if (e != null) {
@@ -128,90 +160,71 @@ class HistorialConsumosViewModel(app: Application) : AndroidViewModel(app) {
                         _cargando.value = false
                     }
                 }
+
+            // 3) Firestore: facturas mensuales del socio (por uid, igual que sus pedidos)
+            registroFacturas = db.collection("facturas_mensuales")
+                .whereEqualTo("socio_uid", uid)
+                .addSnapshotListener { snapshot, e ->
+                    if (e != null) {
+                        Log.e("HISTORIAL_VM", "Error cargando facturas", e)
+                        _errorFacturas.value = "No se pudieron cargar tus facturas"
+                        _cargandoFacturas.value = false
+                        return@addSnapshotListener
+                    }
+                    _facturas.value = snapshot?.documents?.mapNotNull { doc ->
+                        runCatching {
+                            doc.toObject(FacturaMensual::class.java)?.apply { id = doc.id }
+                        }.getOrNull()
+                    }.orEmpty().sortedByDescending { it.fechaEmision }
+                    _errorFacturas.value = null
+                    _cargandoFacturas.value = false
+                }
         }
     }
 
-    // ───────────────────────── Selección ─────────────────────────
-
-    fun alternar(id: String) {
-        _seleccionados.value = _seleccionados.value.let { if (id in it) it - id else it + id }
-    }
-
-    /** Si ya están todos seleccionados los quita; si no, los selecciona todos. */
-    fun alternarTodos(ids: List<String>) {
-        _seleccionados.value =
-            if (ids.isNotEmpty() && _seleccionados.value.containsAll(ids)) emptySet() else ids.toSet()
-    }
-
-    fun mensajeMostrado() {
-        _mensaje.value = null
-    }
-
-    // ───────────────────────── Pago ─────────────────────────
-
     /**
-     * Registra el pago de los consumos seleccionados. El monto lo calcula PagosRepository con los
-     * datos de Firestore. No se recibe ni se guarda el número completo de la tarjeta ni el CVV.
+     * El socio paga consumos entregados. Quedan 'por_confirmar' hasta que el encargado los apruebe.
+     * [onTerminado] recibe true si se registró bien.
      */
     fun pagar(
+        consumoIds: List<String>,
         metodo: String,
         marca: String,
         ultimos4: String,
         referencia: String,
-        onExito: () -> Unit
+        onTerminado: (Boolean) -> Unit
     ) {
-        if (_enviando.value) return
-        val uid = FirebaseAuth.getInstance().currentUser?.uid
-        if (uid == null) {
-            _mensaje.value = "Inicia sesión para pagar"
-            return
-        }
-        // Solo cuentan los seleccionados que siguen siendo pagables
-        val ids = pedidos.value
-            .filter { it.puedePagar && it.id in _seleccionados.value }
-            .map { it.id }
-        if (ids.isEmpty()) {
-            _mensaje.value = "Selecciona al menos un consumo para pagar"
-            return
-        }
-
-        _enviando.value = true
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        if (_pagando.value) return
         viewModelScope.launch {
-            val resultado = runCatching {
-                val perfil = FirebaseFirestore.getInstance()
-                    .collection("usuarios").document(uid).get().await()
-                val dni = perfil.getString("dni").orEmpty()
-                check(dni.isNotBlank()) { "Tu perfil no tiene DNI registrado" }
-                val nombre = "${perfil.getString("nombre").orEmpty()} ${perfil.getString("apellidos").orEmpty()}"
-                    .trim()
-
-                pagosRepository.registrarPagoConsumos(
-                    socioUid = uid,
-                    socioDni = dni,
-                    socioNombre = nombre,
-                    consumoIds = ids,
-                    metodo = metodo,
-                    marca = marca,
-                    ultimos4 = ultimos4,
-                    referencia = referencia
-                ).getOrThrow()
+            _pagando.value = true
+            pagosRepo.registrarPagoConsumos(
+                socioUid = uid,
+                socioDni = socioDni,
+                socioNombre = socioNombre,
+                consumoIds = consumoIds,
+                metodo = metodo,
+                marca = marca,
+                ultimos4 = ultimos4,
+                referencia = referencia
+            ).onSuccess {
+                _mensaje.value = "Pago registrado. El encargado lo confirmará pronto."
+                onTerminado(true)
+            }.onFailure {
+                _mensaje.value = it.localizedMessage ?: "No se pudo registrar el pago"
+                onTerminado(false)
             }
-            _enviando.value = false
-            resultado
-                .onSuccess {
-                    _seleccionados.value = emptySet()
-                    _mensaje.value = "Pago enviado. Finanzas lo confirmará pronto"
-                    onExito()
-                }
-                .onFailure { e ->
-                    if (e is CancellationException) throw e
-                    _mensaje.value = e.message ?: "No se pudo registrar el pago"
-                }
+            _pagando.value = false
         }
+    }
+
+    fun limpiarMensaje() {
+        _mensaje.value = null
     }
 
     override fun onCleared() {
         registro?.remove()
+        registroFacturas?.remove()
         super.onCleared()
     }
 }
@@ -233,7 +246,9 @@ private fun DocumentSnapshot.aPedido(): PedidoHistorial {
         // true = guardado en el celular y todavía no confirmado por el servidor
         pendienteDeEnvio = metadata.hasPendingWrites(),
         pago = getString("pago").orEmpty(),
-        pagoRechazo = getString("pago_rechazo").orEmpty()
+        pagoId = getString("pago_id").orEmpty(),
+        pagoRechazo = getString("pago_rechazo").orEmpty(),
+        facturaId = getString("factura_id").orEmpty()
     )
 }
 
