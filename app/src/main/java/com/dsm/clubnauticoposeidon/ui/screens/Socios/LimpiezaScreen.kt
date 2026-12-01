@@ -83,7 +83,9 @@ private const val HORA_FIN = 17
 private data class OpcionLimpieza(
     val nombre: String,
     val descripcion: String,
-    val precios: Map<String, Double>
+    val precios: Map<String, Double>,
+    // Id del documento en catalogo_servicios (null en los servicios por defecto)
+    val id: String? = null
 )
 
 // Se usan solo si el catálogo de Firestore aún no tiene el módulo "limpieza".
@@ -124,7 +126,9 @@ fun LimpiezaScreen(
 
     val servicios = remember(platos) {
         if (platos.isEmpty()) serviciosPorDefecto
-        else platos.map { OpcionLimpieza(it.nombre, it.descripcion, it.precios) }
+        else platos.map {
+            OpcionLimpieza(it.nombre, it.descripcion, it.precios, it.id.takeIf { id -> id.isNotBlank() })
+        }
     }
 
     // Estados (se preservan al rotar la pantalla)
@@ -344,11 +348,13 @@ fun LimpiezaScreen(
                         try {
                             // La fecha y hora programadas viajan en el nombre del ítem, para que
                             // el personal y el historial las vean sin cambiar el esquema de Room.
-                            // servicioId queda en null, igual que en Catering
+                            // servicioId es el id del catálogo: relaciona este pedido con otros
+                            // en las recomendaciones (HU11). Es null en los servicios por defecto.
                             val item = ItemCarrito(
                                 nombre = "${servicioElegido.nombre} · Programado: $fechaTexto $horaTexto",
                                 precioUnitario = total,
-                                cantidad = 1
+                                cantidad = 1,
+                                servicioId = servicioElegido.id
                             )
                             ConsumoRepository(context).registrarPedido(
                                 socioUid = uid,
