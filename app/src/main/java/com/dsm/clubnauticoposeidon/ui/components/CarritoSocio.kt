@@ -18,13 +18,30 @@ object CarritoSocio {
     fun observar(context: Context, uid: String, modulo: String): StateFlow<List<ItemCarrito>> =
         flujo(context, clave(uid, modulo))
 
-    fun agregar(context: Context, uid: String, modulo: String, nombre: String, precioUnitario: Double) {
+    fun agregar(
+        context: Context,
+        uid: String,
+        modulo: String,
+        nombre: String,
+        precioUnitario: Double,
+        servicioId: String? = null
+    ) {
         val clave = clave(uid, modulo)
         val actual = flujo(context, clave).value
         val nueva = if (actual.any { it.nombre == nombre }) {
-            actual.map { if (it.nombre == nombre) it.copy(cantidad = it.cantidad + 1) else it }
+            actual.map {
+                if (it.nombre == nombre) {
+                    // Si el carrito viene de una versión anterior sin id, se completa aquí
+                    it.copy(cantidad = it.cantidad + 1, servicioId = it.servicioId ?: servicioId)
+                } else it
+            }
         } else {
-            actual + ItemCarrito(nombre = nombre, precioUnitario = precioUnitario, cantidad = 1)
+            actual + ItemCarrito(
+                nombre = nombre,
+                precioUnitario = precioUnitario,
+                cantidad = 1,
+                servicioId = servicioId
+            )
         }
         guardar(context, clave, nueva)
     }
@@ -56,12 +73,12 @@ object CarritoSocio {
 
         val arreglo = JSONArray()
         lista.forEach { item ->
-            arreglo.put(
-                JSONObject()
-                    .put("nombre", item.nombre)
-                    .put("precio", item.precioUnitario)
-                    .put("cantidad", item.cantidad)
-            )
+            val o = JSONObject()
+                .put("nombre", item.nombre)
+                .put("precio", item.precioUnitario)
+                .put("cantidad", item.cantidad)
+            item.servicioId?.let { o.put("servicio_id", it) }
+            arreglo.put(o)
         }
         prefs(context).edit().putString(clave, arreglo.toString()).apply()
     }
@@ -75,7 +92,9 @@ object CarritoSocio {
                 ItemCarrito(
                     nombre = o.getString("nombre"),
                     precioUnitario = o.getDouble("precio"),
-                    cantidad = o.getInt("cantidad")
+                    cantidad = o.getInt("cantidad"),
+                    // Los carritos guardados antes del cambio no tienen id
+                    servicioId = if (o.has("servicio_id")) o.getString("servicio_id") else null
                 )
             }
         } catch (e: Exception) {
