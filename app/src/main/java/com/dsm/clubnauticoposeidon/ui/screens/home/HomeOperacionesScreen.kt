@@ -1,6 +1,5 @@
 package com.dsm.clubnauticoposeidon.ui.screens.home
 
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Anchor
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DirectionsBoat
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Map
@@ -54,7 +52,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,7 +78,6 @@ fun HomeOperacionesScreen(
     onNavigateToAutorizarZarpes: () -> Unit = {},
     viewModel: HomeOperacionesViewModel = viewModel()
 ) {
-    val context = LocalContext.current
     val resumen by viewModel.resumen.collectAsState()
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -167,9 +163,6 @@ fun HomeOperacionesScreen(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                val showToast = {
-                    Toast.makeText(context, "Módulo en desarrollo", Toast.LENGTH_SHORT).show()
-                }
                 val anchoCompleto: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
 
                 // Todo el contenido se desplaza dentro del grid
@@ -302,15 +295,6 @@ fun HomeOperacionesScreen(
                             icono = Icons.Default.DirectionsBoat,
                             destacado = true,
                             onClick = onNavigateToAutorizarZarpes
-                        )
-                    }
-                    item {
-                        MenuCardNaviero(
-                            titulo = "Reportes de Daños",
-                            descripcion = "Gestiona incidencias en embarcaciones",
-                            icono = Icons.Default.Build,
-                            destacado = false,
-                            onClick = showToast
                         )
                     }
                     item {
