@@ -7,6 +7,8 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 
+// servicio_id guarda el id del documento de catalogo_servicios (Firestore).
+// No es clave foránea: el catálogo vive en la nube y no se replica en Room.
 @Entity(
     tableName = "consumo_item",
     foreignKeys = [
@@ -15,12 +17,6 @@ import androidx.room.PrimaryKey
             parentColumns = ["id"],
             childColumns = ["consumo_id"],
             onDelete = ForeignKey.CASCADE
-        ),
-        ForeignKey(
-            entity = ServicioEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["servicio_id"],
-            onDelete = ForeignKey.SET_NULL
         )
     ],
     indices = [Index("consumo_id"), Index("servicio_id")]
