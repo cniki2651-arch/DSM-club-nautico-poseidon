@@ -26,7 +26,7 @@ import com.dsm.clubnauticoposeidon.data.local.entity.SocioEntity
         ConsumoEntity::class,
         ConsumoItemEntity::class
     ],
-    version = 1,
+    version = 2, // v2: consumo_item.servicio_id ya no es clave foránea
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
