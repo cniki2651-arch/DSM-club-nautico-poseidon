@@ -33,8 +33,12 @@ class PagosFinanzasViewModel(
         }
     }
 
+    /**
+     * Las reglas de Firestore exigen que 'resuelto_por' sea el uid de quien resuelve el pago.
+     * Si no hay sesión se devuelve vacío y la operación se cancela (no se firma con un valor inventado).
+     */
     private fun resueltoPor(): String =
-        FirebaseAuth.getInstance().currentUser?.let { it.email ?: it.uid } ?: "finanzas"
+        FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
 
     fun confirmar(pago: PagoConsumo) =
         resolver(pago.id, "Pago confirmado") { repo.confirmarPago(pago.id, resueltoPor()) }
@@ -48,6 +52,12 @@ class PagosFinanzasViewModel(
         accion: suspend () -> Result<Unit>
     ) {
         if (_ui.value.procesandoId != null) return // evita doble toque
+
+        if (resueltoPor().isBlank()) {
+            _ui.update { it.copy(mensaje = "Tu sesión expiró. Vuelve a iniciar sesión.") }
+            return
+        }
+
         _ui.update { it.copy(procesandoId = pagoId) }
         viewModelScope.launch {
             val resultado = accion()
