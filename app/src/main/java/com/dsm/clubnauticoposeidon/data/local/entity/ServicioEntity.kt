@@ -25,5 +25,9 @@ data class ServicioEntity(
     val nombre: String,
     val descripcion: String = "",
     val precio: Double = 0.0,
-    val modulo: String = ""
+    val modulo: String = "",
+    // Foto del producto (link). Vacío si no tiene
+    val imagen: String = "",
+    // Precio según el tipo de nave, guardado como JSON: {"lancha":80,"velero":120,...}. Vacío si no aplica
+    @ColumnInfo(name = "precios_json") val preciosJson: String = ""
 )
