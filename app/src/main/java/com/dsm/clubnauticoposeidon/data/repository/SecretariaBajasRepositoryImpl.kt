@@ -32,6 +32,27 @@ class SecretariaBajasRepositoryImpl(
     }
 
     override suspend fun crearSolicitudBaja(solicitud: SolicitudBajaLiquidacion): Result<Unit> = runCatching {
+        // Validación anti-duplicados previa en Firestore
+        val queryDni = bajasRef.whereEqualTo("dni", solicitud.dni).get().await()
+        val yaExistePorDni = queryDni.documents.any { doc ->
+            val estado = doc.getString("estado")?.trim()?.lowercase() ?: ""
+            estado != "rechazado"
+        }
+        if (yaExistePorDni) {
+            throw IllegalStateException("Este socio ya cuenta con una solicitud de baja registrada y activa.")
+        }
+
+        if (solicitud.socioId.isNotBlank()) {
+            val queryId = bajasRef.whereEqualTo("socioId", solicitud.socioId).get().await()
+            val yaExistePorId = queryId.documents.any { doc ->
+                val estado = doc.getString("estado")?.trim()?.lowercase() ?: ""
+                estado != "rechazado"
+            }
+            if (yaExistePorId) {
+                throw IllegalStateException("Este socio ya cuenta con una solicitud de baja registrada y activa.")
+            }
+        }
+
         val docRef = if (solicitud.id.isNotBlank()) bajasRef.document(solicitud.id) else bajasRef.document()
         val datos = hashMapOf(
             "socioId" to solicitud.socioId,
@@ -90,18 +111,31 @@ class SecretariaBajasRepositoryImpl(
         if (q.isBlank()) return emptyList()
 
         return try {
+            val bajasSnap = bajasRef.get().await()
+            val dnisConBajaActiva = bajasSnap.documents.mapNotNull { doc ->
+                val estado = doc.getString("estado")?.trim()?.lowercase() ?: ""
+                if (estado != "rechazado") doc.getString("dni") else null
+            }.toSet()
+
+            val socioIdsConBajaActiva = bajasSnap.documents.mapNotNull { doc ->
+                val estado = doc.getString("estado")?.trim()?.lowercase() ?: ""
+                if (estado != "rechazado") doc.getString("socioId") else null
+            }.toSet()
+
             val snapshot = usuariosRef.get().await()
             snapshot.documents.mapNotNull { doc ->
                 val u = doc.toObject(UsuarioGestion::class.java)?.copy(id = doc.id)
                 u
             }.filter { u ->
                 val esSocio = u.rol == "socio" || u.rol == "aprobado"
+                val activo = u.estado.lowercase() != "baja" && u.estado.lowercase() != "inactivo"
+                val sinBajaActiva = u.dni !in dnisConBajaActiva && u.id !in socioIdsConBajaActiva
                 val coincideQuery = u.dni.lowercase().contains(q) ||
                         u.nombreCompleto.lowercase().contains(q) ||
                         u.correo.lowercase().contains(q)
-                esSocio && coincideQuery
+                esSocio && activo && sinBajaActiva && coincideQuery
             }.take(5)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
