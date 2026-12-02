@@ -19,6 +19,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.dsm.clubnauticoposeidon.ui.screens.asistente.AsistenteNauticoScreen
 import com.dsm.clubnauticoposeidon.ui.screens.clima.ClimaDetalleScreen
+import com.dsm.clubnauticoposeidon.ui.screens.finanzas.FinanzasLiquidacionesScreen
 import com.dsm.clubnauticoposeidon.ui.screens.jefatura.ConformidadLiquidacionesScreen
 import com.dsm.clubnauticoposeidon.ui.screens.jefatura.GestionUsuariosScreen
 import com.dsm.clubnauticoposeidon.ui.screens.secretaria.AuditoriaSociosScreen
@@ -423,12 +424,19 @@ fun NavigationWrapper(
             com.dsm.clubnauticoposeidon.ui.screens.finanzas.HomeFinanzasScreen(
                 onNavigateToFacturacion = { navHostController.navigate("consolidacion_facturacion") },
                 onNavigateToPagos = { navHostController.navigate("pagos_por_confirmar") },
+                onNavigateToLiquidaciones = { navHostController.navigate("finanzas_liquidaciones") },
                 onLogout = cerrarSesion
             )
         }
 
         composable("pagos_por_confirmar") {
             com.dsm.clubnauticoposeidon.ui.screens.finanzas.PagosPorConfirmarScreen(
+                onBackClick = { navHostController.popBackStack() }
+            )
+        }
+
+        composable("finanzas_liquidaciones") {
+            FinanzasLiquidacionesScreen(
                 onBackClick = { navHostController.popBackStack() }
             )
         }

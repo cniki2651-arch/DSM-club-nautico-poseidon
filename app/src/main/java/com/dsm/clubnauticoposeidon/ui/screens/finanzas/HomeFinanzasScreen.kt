@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material.icons.filled.RequestQuote
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -72,13 +73,15 @@ fun HomeFinanzasScreen(
     viewModel: HomeFinanzasViewModel = viewModel(),
     onNavigateToFacturacion: () -> Unit,
     onNavigateToPagos: () -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onNavigateToLiquidaciones: () -> Unit = {}
 ) {
     val nombreUsuario by viewModel.nombreUsuario.collectAsState()
     val resumen by viewModel.resumen.collectAsState()
     val ultimasFacturas by viewModel.ultimasFacturas.collectAsState()
     val periodoActual by viewModel.periodoActual.collectAsState()
     val pagosPendientes by viewModel.pagosPendientes.collectAsState()
+    val bajasPendientes by viewModel.bajasPendientes.collectAsState()
 
     val currentDate = remember {
         val localeEs = Locale.Builder().setLanguage("es").setRegion("ES").build()
@@ -315,6 +318,22 @@ fun HomeFinanzasScreen(
                         icono = Icons.AutoMirrored.Filled.ReceiptLong,
                         destacado = true,
                         onClick = onNavigateToFacturacion
+                    )
+                }
+
+                // ─── TARJETA DE ACCIÓN: LIQUIDACIONES Y BAJAS ───
+                item {
+                    MenuCardFinanzas(
+                        titulo = "Liquidaciones y Bajas",
+                        descripcion = if (bajasPendientes == 0) {
+                            "No hay solicitudes de baja pendientes"
+                        } else {
+                            "$bajasPendientes solicitud(es) de baja esperan validación financiera"
+                        },
+                        icono = Icons.Default.RequestQuote,
+                        destacado = true,
+                        badge = bajasPendientes,
+                        onClick = onNavigateToLiquidaciones
                     )
                 }
 

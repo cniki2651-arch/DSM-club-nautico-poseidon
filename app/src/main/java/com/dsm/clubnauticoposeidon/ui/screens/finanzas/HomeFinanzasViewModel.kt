@@ -68,12 +68,16 @@ class HomeFinanzasViewModel : ViewModel() {
     private val _pagosPendientes = MutableStateFlow(ResumenPagosPendientes())
     val pagosPendientes: StateFlow<ResumenPagosPendientes> = _pagosPendientes
 
+    private val _bajasPendientes = MutableStateFlow(0)
+    val bajasPendientes: StateFlow<Int> = _bajasPendientes
+
     init {
         val periodo = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))
         _periodoActual.value = periodo
         cargarDatosUsuario()
         observarFacturasDelPeriodo(periodo)
         observarPagosPendientes()
+        observarBajasPendientes()
     }
 
     private fun cargarDatosUsuario() {
@@ -120,6 +124,16 @@ class HomeFinanzasViewModel : ViewModel() {
                     monto = pagos.sumOf { it.monto }
                 )
             }
+        }
+    }
+
+    private fun observarBajasPendientes() {
+        viewModelScope.launch {
+            db.collection("bajas_liquidaciones")
+                .whereEqualTo("estado", "pendiente_finanzas")
+                .addSnapshotListener { snap, _ ->
+                    _bajasPendientes.value = snap?.size() ?: 0
+                }
         }
     }
 
