@@ -23,13 +23,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RequestQuote
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -270,8 +271,7 @@ fun FinanzasLiquidacionesScreen(
                             solicitud = solicitud,
                             procesando = state.procesandoId == solicitud.id,
                             cargandoAuditoria = state.cargandoAuditoria && state.solicitudValidar?.id == solicitud.id,
-                            onValidar = { viewModel.abrirDialogoValidar(solicitud) },
-                            onRegistrarDeuda = { viewModel.abrirDialogoDeuda(solicitud) }
+                            onAuditar = { viewModel.abrirDialogoValidar(solicitud) }
                         )
                     }
                 }
@@ -279,7 +279,7 @@ fun FinanzasLiquidacionesScreen(
         }
     }
 
-    // Diálogo Validar y Derivar a Jefatura con Auditoría Real
+    // Diálogo Único de Auditoría Financiera y Validación (Incluye re-auditoría automática)
     val solVal = state.solicitudValidar
     if (solVal != null) {
         ValidarLiquidacionDialog(
@@ -293,17 +293,6 @@ fun FinanzasLiquidacionesScreen(
             onRegistrarDeudaDirecta = { saldo -> viewModel.registrarDeuda(solVal, saldo) }
         )
     }
-
-    // Diálogo Registrar Deuda
-    val solDeu = state.solicitudDeuda
-    if (solDeu != null) {
-        RegistrarDeudaFinanzasDialog(
-            solicitud = solDeu,
-            procesando = state.procesandoId == solDeu.id,
-            onDismiss = { viewModel.cerrarDialogoDeuda() },
-            onConfirmar = { saldo -> viewModel.registrarDeuda(solDeu, saldo) }
-        )
-    }
 }
 
 @Composable
@@ -311,8 +300,7 @@ fun TarjetaFinanzasLiquidacion(
     solicitud: SolicitudBajaLiquidacion,
     procesando: Boolean,
     cargandoAuditoria: Boolean,
-    onValidar: () -> Unit,
-    onRegistrarDeuda: () -> Unit
+    onAuditar: () -> Unit
 ) {
     val eClean = solicitud.estado.trim().lowercase()
 
@@ -407,6 +395,17 @@ fun TarjetaFinanzasLiquidacion(
                 )
             }
 
+            // Mensaje si está retenido con deuda
+            if (eClean == "con_deuda") {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Trámite retenido hasta regularizar saldo pendiente (S/ ${String.format(Locale.US, "%.2f", solicitud.saldoPendiente)}).",
+                    color = Color(0xFFE57373),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+
             if (solicitud.validadoFinanzasPor.isNotBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -417,46 +416,58 @@ fun TarjetaFinanzasLiquidacion(
                 )
             }
 
-            // Botones de Acción para Finanzas en solicitudes pendientes o con deuda
-            if (eClean == "pendiente_finanzas" || eClean == "con_deuda") {
+            // Botón único adaptativo según el estado real
+            if (eClean == "pendiente_finanzas") {
                 Spacer(modifier = Modifier.height(14.dp))
-                Row(
+                Button(
+                    onClick = onAuditar,
+                    enabled = !procesando && !cargandoAuditoria,
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold500)
                 ) {
-                    OutlinedButton(
-                        onClick = onRegistrarDeuda,
-                        enabled = !procesando && !cargandoAuditoria,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, Color(0xFFE57373)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFE57373))
-                    ) {
-                        Text("Registrar Deuda", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    if (cargandoAuditoria || procesando) {
+                        CircularProgressIndicator(
+                            color = Navy900,
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.FactCheck,
+                            contentDescription = null,
+                            tint = Navy900,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Auditar Cuenta y Validar", color = Navy900, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
-
-                    Button(
-                        onClick = onValidar,
-                        enabled = !procesando && !cargandoAuditoria,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Gold500)
-                    ) {
-                        if (cargandoAuditoria) {
-                            CircularProgressIndicator(
-                                color = Navy900,
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else if (procesando) {
-                            CircularProgressIndicator(
-                                color = Navy900,
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text("Validar y Derivar", color = Navy900, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
+                }
+            } else if (eClean == "con_deuda") {
+                Spacer(modifier = Modifier.height(14.dp))
+                OutlinedButton(
+                    onClick = onAuditar,
+                    enabled = !procesando && !cargandoAuditoria,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, Gold500),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold500)
+                ) {
+                    if (cargandoAuditoria || procesando) {
+                        CircularProgressIndicator(
+                            color = Gold500,
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            tint = Gold500,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Re-auditar Estado de Cuenta", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -664,99 +675,6 @@ fun ValidarLiquidacionDialog(
                             } else {
                                 Text("Sí, Validar y Derivar", color = Navy900, fontWeight = FontWeight.Bold)
                             }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun RegistrarDeudaFinanzasDialog(
-    solicitud: SolicitudBajaLiquidacion,
-    procesando: Boolean,
-    onDismiss: () -> Unit,
-    onConfirmar: (Double) -> Unit
-) {
-    var saldoInput by remember { mutableStateOf(if (solicitud.saldoPendiente > 0.0) solicitud.saldoPendiente.toString() else "") }
-
-    val textFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = Color(0xFFE57373),
-        unfocusedBorderColor = Muted,
-        focusedTextColor = Ink,
-        unfocusedTextColor = Ink,
-        cursorColor = Color(0xFFE57373)
-    )
-
-    androidx.compose.ui.window.Dialog(onDismissRequest = { if (!procesando) onDismiss() }) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Navy900),
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, Color(0xFFE57373).copy(alpha = 0.6f))
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text(
-                    text = "Registrar Deuda Pendiente",
-                    color = Color(0xFFE57373),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
-                )
-
-                Text(
-                    text = "Socio: ${solicitud.socioNombre} (Doc: ${solicitud.dni})",
-                    color = Ink,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "Ingresa el saldo pendiente o montos por regularizar detectados en el sistema de finanzas:",
-                    color = Muted,
-                    fontSize = 12.sp
-                )
-
-                OutlinedTextField(
-                    value = saldoInput,
-                    onValueChange = { saldoInput = it.filter { c -> c.isDigit() || c == '.' } },
-                    label = { Text("Saldo Pendiente (S/)", color = Muted) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    colors = textFieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = onDismiss,
-                        enabled = !procesando
-                    ) {
-                        Text("Cancelar", color = Color.White)
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            val saldo = saldoInput.toDoubleOrNull() ?: 0.0
-                            onConfirmar(saldo)
-                        },
-                        enabled = !procesando && (saldoInput.toDoubleOrNull() ?: 0.0) > 0.0,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE57373)),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        if (procesando) {
-                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        } else {
-                            Text("Registrar Deuda", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
