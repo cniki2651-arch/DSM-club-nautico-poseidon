@@ -378,10 +378,6 @@ fun HomeSocioScreen(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                val showToast = {
-                    Toast.makeText(context, "Módulo en desarrollo", Toast.LENGTH_SHORT).show()
-                }
-
                 // 5. Cuadrícula de Opciones (Grid de 2 columnas)
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
@@ -421,17 +417,7 @@ fun HomeSocioScreen(
                         )
                     }
 
-                    // Tarjeta 4: Reservas
-                    item {
-                        MenuCardSocio(
-                            titulo = "Reservas",
-                            descripcion = "Programa tus visitas",
-                            icono = Icons.Default.Event,
-                            onClick = showToast
-                        )
-                    }
-
-                    // Tarjeta 5: Reportar Daño
+                    // Tarjeta 4: Reportar Daño
                     item {
                         MenuCardSocio(
                             titulo = "Reportar Daño",
