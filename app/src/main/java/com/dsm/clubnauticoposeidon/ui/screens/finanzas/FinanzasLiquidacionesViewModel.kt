@@ -24,8 +24,7 @@ data class FinanzasLiquidacionesUiState(
     val mensaje: String? = null,
     val solicitudValidar: SolicitudBajaLiquidacion? = null,
     val saldoRealAuditoria: Double = 0.0,
-    val facturasPendientesAuditoria: List<FacturaMensual> = emptyList(),
-    val solicitudDeuda: SolicitudBajaLiquidacion? = null
+    val facturasPendientesAuditoria: List<FacturaMensual> = emptyList()
 )
 
 class FinanzasLiquidacionesViewModel(
@@ -114,7 +113,7 @@ class FinanzasLiquidacionesViewModel(
                         facturasPendientesAuditoria = facturas
                     )
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 _uiState.update {
                     it.copy(
                         cargandoAuditoria = false,
@@ -128,14 +127,6 @@ class FinanzasLiquidacionesViewModel(
 
     fun cerrarDialogoValidar() {
         _uiState.update { it.copy(solicitudValidar = null, cargandoAuditoria = false) }
-    }
-
-    fun abrirDialogoDeuda(solicitud: SolicitudBajaLiquidacion) {
-        _uiState.update { it.copy(solicitudDeuda = solicitud) }
-    }
-
-    fun cerrarDialogoDeuda() {
-        _uiState.update { it.copy(solicitudDeuda = null) }
     }
 
     fun mensajeMostrado() {
@@ -174,7 +165,7 @@ class FinanzasLiquidacionesViewModel(
             return
         }
 
-        _uiState.update { it.copy(procesandoId = solicitud.id, solicitudDeuda = null, solicitudValidar = null) }
+        _uiState.update { it.copy(procesandoId = solicitud.id, solicitudValidar = null) }
 
         viewModelScope.launch {
             repository.registrarDeudaFinanzas(solicitud.id, saldoPendiente).fold(
