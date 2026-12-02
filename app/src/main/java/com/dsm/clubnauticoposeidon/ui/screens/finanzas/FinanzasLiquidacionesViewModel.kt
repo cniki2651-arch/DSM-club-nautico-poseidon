@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dsm.clubnauticoposeidon.data.repository.FinanzasLiquidacionesRepository
 import com.dsm.clubnauticoposeidon.data.repository.FinanzasLiquidacionesRepositoryImpl
+import com.dsm.clubnauticoposeidon.model.FacturaMensual
 import com.dsm.clubnauticoposeidon.model.SolicitudBajaLiquidacion
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,9 +19,12 @@ data class FinanzasLiquidacionesUiState(
     val busquedaQuery: String = "",
     val filtroEstado: String? = "pendiente_finanzas", // "pendiente_finanzas" | "con_deuda" | "pendiente_jefatura" | null (Todas)
     val isLoading: Boolean = true,
+    val cargandoAuditoria: Boolean = false,
     val procesandoId: String? = null,
     val mensaje: String? = null,
     val solicitudValidar: SolicitudBajaLiquidacion? = null,
+    val saldoRealAuditoria: Double = 0.0,
+    val facturasPendientesAuditoria: List<FacturaMensual> = emptyList(),
     val solicitudDeuda: SolicitudBajaLiquidacion? = null
 )
 
@@ -91,11 +95,39 @@ class FinanzasLiquidacionesViewModel(
     }
 
     fun abrirDialogoValidar(solicitud: SolicitudBajaLiquidacion) {
-        _uiState.update { it.copy(solicitudValidar = solicitud) }
+        _uiState.update {
+            it.copy(
+                cargandoAuditoria = true,
+                solicitudValidar = solicitud,
+                saldoRealAuditoria = 0.0,
+                facturasPendientesAuditoria = emptyList()
+            )
+        }
+
+        viewModelScope.launch {
+            try {
+                val (saldoReal, facturas) = repository.consultarDeudasRealesSocio(solicitud.socioId, solicitud.dni)
+                _uiState.update {
+                    it.copy(
+                        cargandoAuditoria = false,
+                        saldoRealAuditoria = saldoReal,
+                        facturasPendientesAuditoria = facturas
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        cargandoAuditoria = false,
+                        saldoRealAuditoria = solicitud.saldoPendiente,
+                        facturasPendientesAuditoria = emptyList()
+                    )
+                }
+            }
+        }
     }
 
     fun cerrarDialogoValidar() {
-        _uiState.update { it.copy(solicitudValidar = null) }
+        _uiState.update { it.copy(solicitudValidar = null, cargandoAuditoria = false) }
     }
 
     fun abrirDialogoDeuda(solicitud: SolicitudBajaLiquidacion) {
@@ -142,7 +174,7 @@ class FinanzasLiquidacionesViewModel(
             return
         }
 
-        _uiState.update { it.copy(procesandoId = solicitud.id, solicitudDeuda = null) }
+        _uiState.update { it.copy(procesandoId = solicitud.id, solicitudDeuda = null, solicitudValidar = null) }
 
         viewModelScope.launch {
             repository.registrarDeudaFinanzas(solicitud.id, saldoPendiente).fold(

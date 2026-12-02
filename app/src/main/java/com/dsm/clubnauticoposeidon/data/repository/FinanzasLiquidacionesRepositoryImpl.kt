@@ -1,5 +1,6 @@
 package com.dsm.clubnauticoposeidon.data.repository
 
+import com.dsm.clubnauticoposeidon.model.FacturaMensual
 import com.dsm.clubnauticoposeidon.model.SolicitudBajaLiquidacion
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -14,6 +15,7 @@ class FinanzasLiquidacionesRepositoryImpl(
 ) : FinanzasLiquidacionesRepository {
 
     private val bajasRef = db.collection("bajas_liquidaciones")
+    private val facturasRef = db.collection("facturas_mensuales")
 
     val currentUserEmail: String?
         get() = auth.currentUser?.email ?: auth.currentUser?.displayName
@@ -63,5 +65,37 @@ class FinanzasLiquidacionesRepositoryImpl(
             "saldoPendiente" to saldoPendiente
         )
         bajasRef.document(solicitudId).update(updates).await()
+    }
+
+    override suspend fun consultarDeudasRealesSocio(socioId: String, dni: String): Pair<Double, List<FacturaMensual>> {
+        val encontradas = mutableMapOf<String, FacturaMensual>()
+
+        try {
+            if (socioId.isNotBlank()) {
+                val snap1 = facturasRef.whereEqualTo("socio_uid", socioId).get().await()
+                snap1.documents.forEach { doc ->
+                    val f = doc.toObject(FacturaMensual::class.java)?.copy(id = doc.id)
+                    if (f != null) encontradas[f.id] = f
+                }
+            }
+            if (dni.isNotBlank()) {
+                val snap2 = facturasRef.whereEqualTo("socio_dni", dni).get().await()
+                snap2.documents.forEach { doc ->
+                    val f = doc.toObject(FacturaMensual::class.java)?.copy(id = doc.id)
+                    if (f != null) encontradas[f.id] = f
+                }
+            }
+        } catch (_: Exception) {
+            // Fallback en caso de error de red o permisos
+        }
+
+        val lista = encontradas.values.toList()
+        val deudas = lista.filter { f ->
+            val est = f.estado.trim().lowercase()
+            est == "pendiente" || est == "vencida"
+        }
+
+        val saldoTotal = deudas.sumOf { it.total }
+        return Pair(saldoTotal, deudas)
     }
 }

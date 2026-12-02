@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.RequestQuote
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -268,6 +269,7 @@ fun FinanzasLiquidacionesScreen(
                         TarjetaFinanzasLiquidacion(
                             solicitud = solicitud,
                             procesando = state.procesandoId == solicitud.id,
+                            cargandoAuditoria = state.cargandoAuditoria && state.solicitudValidar?.id == solicitud.id,
                             onValidar = { viewModel.abrirDialogoValidar(solicitud) },
                             onRegistrarDeuda = { viewModel.abrirDialogoDeuda(solicitud) }
                         )
@@ -277,14 +279,18 @@ fun FinanzasLiquidacionesScreen(
         }
     }
 
-    // Diálogo Validar y Derivar a Jefatura
+    // Diálogo Validar y Derivar a Jefatura con Auditoría Real
     val solVal = state.solicitudValidar
     if (solVal != null) {
         ValidarLiquidacionDialog(
             solicitud = solVal,
+            cargandoAuditoria = state.cargandoAuditoria,
+            saldoReal = state.saldoRealAuditoria,
+            facturasPendientes = state.facturasPendientesAuditoria,
             procesando = state.procesandoId == solVal.id,
             onDismiss = { viewModel.cerrarDialogoValidar() },
-            onConfirmar = { monto -> viewModel.validarYDerivar(solVal, monto) }
+            onConfirmarValidas = { monto -> viewModel.validarYDerivar(solVal, monto) },
+            onRegistrarDeudaDirecta = { saldo -> viewModel.registrarDeuda(solVal, saldo) }
         )
     }
 
@@ -304,6 +310,7 @@ fun FinanzasLiquidacionesScreen(
 fun TarjetaFinanzasLiquidacion(
     solicitud: SolicitudBajaLiquidacion,
     procesando: Boolean,
+    cargandoAuditoria: Boolean,
     onValidar: () -> Unit,
     onRegistrarDeuda: () -> Unit
 ) {
@@ -400,33 +407,6 @@ fun TarjetaFinanzasLiquidacion(
                 )
             }
 
-            // Resumen de pre-verificación de Secretaría
-            Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-                color = Navy900,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, Navy700)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = "Pre-verificación de Secretaría:",
-                        color = Muted,
-                        fontSize = 11.sp
-                    )
-                    Text(
-                        text = if (solicitud.deudaVerificada) "Secretaría verificó sin deudas previas" else "Pendiente de validación financiera",
-                        color = if (solicitud.deudaVerificada) Color(0xFF4EBA6F) else Gold500,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
             if (solicitud.validadoFinanzasPor.isNotBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -446,7 +426,7 @@ fun TarjetaFinanzasLiquidacion(
                 ) {
                     OutlinedButton(
                         onClick = onRegistrarDeuda,
-                        enabled = !procesando,
+                        enabled = !procesando && !cargandoAuditoria,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, Color(0xFFE57373)),
@@ -457,12 +437,18 @@ fun TarjetaFinanzasLiquidacion(
 
                     Button(
                         onClick = onValidar,
-                        enabled = !procesando,
+                        enabled = !procesando && !cargandoAuditoria,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Gold500)
                     ) {
-                        if (procesando) {
+                        if (cargandoAuditoria) {
+                            CircularProgressIndicator(
+                                color = Navy900,
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else if (procesando) {
                             CircularProgressIndicator(
                                 color = Navy900,
                                 modifier = Modifier.size(16.dp),
@@ -481,9 +467,13 @@ fun TarjetaFinanzasLiquidacion(
 @Composable
 fun ValidarLiquidacionDialog(
     solicitud: SolicitudBajaLiquidacion,
+    cargandoAuditoria: Boolean,
+    saldoReal: Double,
+    facturasPendientes: List<com.dsm.clubnauticoposeidon.model.FacturaMensual>,
     procesando: Boolean,
     onDismiss: () -> Unit,
-    onConfirmar: (Double) -> Unit
+    onConfirmarValidas: (Double) -> Unit,
+    onRegistrarDeudaDirecta: (Double) -> Unit
 ) {
     var montoInput by remember { mutableStateOf(if (solicitud.montoLiquidacion > 0.0) solicitud.montoLiquidacion.toString() else "0.00") }
 
@@ -495,7 +485,7 @@ fun ValidarLiquidacionDialog(
         cursorColor = Gold500
     )
 
-    androidx.compose.ui.window.Dialog(onDismissRequest = { if (!procesando) onDismiss() }) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = { if (!procesando && !cargandoAuditoria) onDismiss() }) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Navy900),
@@ -518,71 +508,162 @@ fun ValidarLiquidacionDialog(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Validar y Derivar a Jefatura",
+                        text = "Auditoría Financiera y Validación",
                         color = Gold500,
                         fontWeight = FontWeight.Bold,
                         fontSize = 17.sp
                     )
                 }
 
-                Text(
-                    text = "Al validar la liquidación, confirmas que el socio está a paz y salvo. La solicitud pasará a Jefatura para su aprobación y baja definitiva.",
-                    color = Ink,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
-                )
-
-                Surface(
-                    color = Navy800,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, Navy700)
-                ) {
-                    Column(
+                if (cargandoAuditoria) {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                            .height(140.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text("Socio: ${solicitud.socioNombre} (Doc: ${solicitud.dni})", color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text("Correo: ${solicitud.correo}", color = Muted, fontSize = 12.sp)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = Gold500)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("Consultando facturas pendientes...", color = Muted, fontSize = 13.sp)
+                        }
                     }
-                }
-
-                OutlinedTextField(
-                    value = montoInput,
-                    onValueChange = { montoInput = it.filter { c -> c.isDigit() || c == '.' } },
-                    label = { Text("Monto de Liquidación Final (S/)", color = Muted) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    colors = textFieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = onDismiss,
-                        enabled = !procesando
+                } else if (saldoReal > 0.0) {
+                    // SE ENCONTRARON DEUDAS PENDIENTES
+                    Surface(
+                        color = Color(0xFF3A1C1C),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color(0xFFE57373))
                     ) {
-                        Text("Cancelar", color = Color.White)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = Color(0xFFE57373),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Deuda detectada: S/ ${String.format(Locale.US, "%.2f", saldoReal)}",
+                                    color = Color(0xFFE57373),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                            }
+                            Text(
+                                text = "El socio registra comprobantes pendientes o vencidos en el sistema de facturación. No se puede derivar a Jefatura hasta regularizar.",
+                                color = Ink,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp
+                            )
+
+                            if (facturasPendientes.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text("Facturas adeudadas:", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                facturasPendientes.take(3).forEach { fac ->
+                                    Text("• ${fac.numeroFactura} (${fac.periodo}) - S/ ${String.format(Locale.US, "%.2f", fac.total)} [${fac.estado}]", color = Ink, fontSize = 11.sp)
+                                }
+                            }
+                        }
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            val monto = montoInput.toDoubleOrNull() ?: 0.0
-                            onConfirmar(monto)
-                        },
-                        enabled = !procesando,
-                        colors = ButtonDefaults.buttonColors(containerColor = Gold500),
-                        shape = RoundedCornerShape(10.dp)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (procesando) {
-                            CircularProgressIndicator(color = Navy900, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        } else {
-                            Text("Derivar a Jefatura", color = Navy900, fontWeight = FontWeight.Bold)
+                        TextButton(
+                            onClick = onDismiss,
+                            enabled = !procesando
+                        ) {
+                            Text("Cancelar", color = Color.White)
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = { onRegistrarDeudaDirecta(saldoReal) },
+                            enabled = !procesando,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE57373)),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            if (procesando) {
+                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text("Registrar Deuda en Solicitud", color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                } else {
+                    // ESTADO DE CUENTA LIMPIO (SIN DEUDAS)
+                    Surface(
+                        color = Color(0xFF1B4332),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color(0xFF4EBA6F))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Verified,
+                                contentDescription = null,
+                                tint = Color(0xFF4EBA6F),
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Estado de cuenta limpio: S/ 0.00 pendientes. El socio está a paz y salvo.",
+                                color = Color(0xFF4EBA6F),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = montoInput,
+                        onValueChange = { montoInput = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Monto de Liquidación Final (S/)", color = Muted) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        colors = textFieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = onDismiss,
+                            enabled = !procesando
+                        ) {
+                            Text("Cancelar", color = Color.White)
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                val monto = montoInput.toDoubleOrNull() ?: 0.0
+                                onConfirmarValidas(monto)
+                            },
+                            enabled = !procesando,
+                            colors = ButtonDefaults.buttonColors(containerColor = Gold500),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            if (procesando) {
+                                CircularProgressIndicator(color = Navy900, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text("Sí, Validar y Derivar", color = Navy900, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
