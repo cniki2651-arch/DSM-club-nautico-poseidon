@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dsm.clubnauticoposeidon.R
 import com.dsm.clubnauticoposeidon.ui.components.AuthHeader
+import com.dsm.clubnauticoposeidon.ui.components.EnlacePrivacidad
 import com.dsm.clubnauticoposeidon.ui.components.ExitoDialog
 import com.dsm.clubnauticoposeidon.ui.theme.Gold400
 import com.dsm.clubnauticoposeidon.ui.theme.Gold500
@@ -451,7 +452,12 @@ fun SignUpScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Enlace a la política de privacidad (requisito de Google Play)
+            EnlacePrivacidad(textoPrevio = "Al enviar aceptas la")
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             Button(
                 onClick = {
