@@ -61,6 +61,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dsm.clubnauticoposeidon.R
 import com.dsm.clubnauticoposeidon.ui.components.AuthHeader
+import com.dsm.clubnauticoposeidon.ui.components.EnlacePrivacidad
 import com.dsm.clubnauticoposeidon.ui.theme.Gold400
 import com.dsm.clubnauticoposeidon.ui.theme.Gold500
 import com.dsm.clubnauticoposeidon.ui.theme.Ink
@@ -241,6 +242,9 @@ fun LoginScreen(
                     )
                 }
             }
+
+            // Enlace a la política de privacidad (requisito de Google Play)
+            EnlacePrivacidad()
 
             Spacer(modifier = Modifier.height(12.dp))
 
