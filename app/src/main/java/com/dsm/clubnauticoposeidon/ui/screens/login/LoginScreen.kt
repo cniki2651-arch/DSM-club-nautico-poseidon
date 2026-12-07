@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.util.Patterns
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,10 +13,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.ClickableText
@@ -24,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -31,6 +35,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -75,7 +80,8 @@ fun LoginScreen(
     onLoginSuccess: () -> Unit = {},
     onSignUp: () -> Unit = {},
     onBackClick: () -> Unit = {},
-    onForgotPassword: () -> Unit = {}
+    onForgotPassword: () -> Unit = {},
+    onDataSeeder: () -> Unit = {}
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -107,8 +113,9 @@ fun LoginScreen(
             .fillMaxSize()
             .background(Navy900)
             .verticalScroll(rememberScrollState())
-            // Deja libre la barra de botones del sistema para que no tape el texto de abajo
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // Botón de Retroceso en la esquina superior izquierda
@@ -309,10 +316,27 @@ fun LoginScreen(
                             }
                     }
                 },
-                // Espacio extra abajo para separarlo de los botones del sistema
-                modifier = Modifier.padding(top = 4.dp, bottom = 32.dp),
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
                 style = TextStyle(color = Ink, fontSize = 14.sp)
             )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Botón discreto para Data Semilla
+            OutlinedButton(
+                onClick = onDataSeeder,
+                enabled = !isCargando,
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, Gold500.copy(alpha = 0.6f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold500),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Icon(imageVector = Icons.Default.Storage, contentDescription = null, tint = Gold500, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Gestión de Data Semilla", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Gold500, maxLines = 1)
+            }
         }
     }
 }
