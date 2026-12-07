@@ -22,6 +22,7 @@ import com.dsm.clubnauticoposeidon.ui.screens.clima.ClimaDetalleScreen
 import com.dsm.clubnauticoposeidon.ui.screens.finanzas.FinanzasLiquidacionesScreen
 import com.dsm.clubnauticoposeidon.ui.screens.jefatura.ConformidadLiquidacionesScreen
 import com.dsm.clubnauticoposeidon.ui.screens.jefatura.GestionUsuariosScreen
+import com.dsm.clubnauticoposeidon.ui.screens.seeder.DataSemillaScreen
 import com.dsm.clubnauticoposeidon.ui.screens.secretaria.AuditoriaSociosScreen
 import com.dsm.clubnauticoposeidon.ui.screens.secretaria.BajasLiquidacionesScreen
 import com.dsm.clubnauticoposeidon.ui.screens.secretaria.GestionReclamosScreen
@@ -176,7 +177,14 @@ fun NavigationWrapper(
                 },
                 onSignUp = { navHostController.navigate("signup") },
                 onBackClick = { navHostController.popBackStack() },
-                onForgotPassword = { navHostController.navigate("recuperar_password") }
+                onForgotPassword = { navHostController.navigate("recuperar_password") },
+                onDataSeeder = { navHostController.navigate("data_seeder") }
+            )
+        }
+
+        composable("data_seeder") {
+            DataSemillaScreen(
+                onBackClick = { navHostController.popBackStack() }
             )
         }
 
