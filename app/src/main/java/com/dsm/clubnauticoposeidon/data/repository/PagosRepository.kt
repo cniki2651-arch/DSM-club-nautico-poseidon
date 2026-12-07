@@ -123,7 +123,12 @@ class PagosRepository {
                     return@addSnapshotListener
                 }
                 val lista = snapshot?.documents?.mapNotNull { doc ->
-                    runCatching { doc.toObject(PagoConsumo::class.java) }.getOrNull()
+                    if (doc.id == "seed_placeholder") return@mapNotNull null
+                    try {
+                        doc.toObject(PagoConsumo::class.java)?.copy(id = doc.id)
+                    } catch (_: Exception) {
+                        null
+                    }
                 }.orEmpty().sortedBy { it.fechaPago }
                 trySend(lista)
             }

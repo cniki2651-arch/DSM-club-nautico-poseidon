@@ -36,7 +36,12 @@ class ReclamosRepositoryImpl(
                     return@addSnapshotListener
                 }
                 val lista = snapshot?.documents?.mapNotNull { doc ->
-                    doc.toObject(ReclamoConsulta::class.java)?.copy(id = doc.id)
+                    if (doc.id == "seed_placeholder") return@mapNotNull null
+                    try {
+                        doc.toObject(ReclamoConsulta::class.java)?.copy(id = doc.id)
+                    } catch (_: Exception) {
+                        null
+                    }
                 }?.sortedByDescending { it.fechaCreacion } ?: emptyList()
 
                 trySend(lista)
@@ -51,7 +56,12 @@ class ReclamosRepositoryImpl(
                 return@addSnapshotListener
             }
             val lista = snapshot?.documents?.mapNotNull { doc ->
-                doc.toObject(ReclamoConsulta::class.java)?.copy(id = doc.id)
+                if (doc.id == "seed_placeholder") return@mapNotNull null
+                try {
+                    doc.toObject(ReclamoConsulta::class.java)?.copy(id = doc.id)
+                } catch (_: Exception) {
+                    null
+                }
             }?.sortedByDescending { it.fechaCreacion } ?: emptyList()
 
             trySend(lista)

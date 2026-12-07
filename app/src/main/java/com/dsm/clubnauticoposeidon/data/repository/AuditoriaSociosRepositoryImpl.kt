@@ -41,7 +41,6 @@ class AuditoriaSociosRepositoryImpl(
                 val estadoSocio = doc.getString("estado") ?: "activo"
                 val fechaReg = doc.getLong("fechaRegistro") ?: System.currentTimeMillis()
 
-                // Buscar solicitud de baja relacionada para este socio
                 val bajaRelacionada = bajasList.find { b ->
                     (b.socioId.isNotBlank() && b.socioId == id) ||
                             (b.dni.isNotBlank() && b.dni == dni) ||
@@ -82,7 +81,7 @@ class AuditoriaSociosRepositoryImpl(
                 return@addSnapshotListener
             }
             bajasList = snapshot?.documents?.mapNotNull { doc ->
-                doc.toObject(SolicitudBajaLiquidacion::class.java)?.copy(id = doc.id)
+                runCatching { doc.toObject(SolicitudBajaLiquidacion::class.java) }.getOrNull()?.copy(id = doc.id)
             } ?: emptyList()
             procesarYEnviar()
         }
@@ -94,27 +93,23 @@ class AuditoriaSociosRepositoryImpl(
     }
 
     override suspend fun cargarExpedienteSocio(socioItem: AuditoriaSocioItem): Result<DetalleAuditoriaSocio> = runCatching {
-        // 1. Consultar embarcaciones del socio (por dni)
         val navesSnap = embarcacionesRef.whereEqualTo("dni_socio", socioItem.dni).get().await()
         val naves = navesSnap.documents.mapNotNull { doc ->
-            doc.toObject(Embarcacion::class.java)?.copy(id = doc.id)
+            runCatching { doc.toObject(Embarcacion::class.java) }.getOrNull()?.copy(id = doc.id)
         }
 
-        // 2. Consultar zarpes del socio (por socioId o dni)
         val zarpesSnap = zarpesRef.whereEqualTo("socioId", socioItem.socioId).get().await()
         val zarpes = zarpesSnap.documents.mapNotNull { doc ->
-            doc.toObject(SolicitudZarpe::class.java)?.copy(id = doc.id)
+            runCatching { doc.toObject(SolicitudZarpe::class.java) }.getOrNull()?.copy(id = doc.id)
         }.sortedByDescending { it.fechaSolicitud }
 
         val ultimoZarpe = zarpes.firstOrNull()
 
-        // 3. Consultar solicitud de baja (por dni o socioId)
         val bajaSnap = bajasRef.whereEqualTo("dni", socioItem.dni).get().await()
         val solicitudBaja = bajaSnap.documents.mapNotNull { doc ->
-            doc.toObject(SolicitudBajaLiquidacion::class.java)?.copy(id = doc.id)
+            runCatching { doc.toObject(SolicitudBajaLiquidacion::class.java) }.getOrNull()?.copy(id = doc.id)
         }.maxByOrNull { it.fechaSolicitud }
 
-        // 4. Construir Línea de Tiempo de Eventos Náuticos y Administrativos
         val eventos = mutableListOf<EventoAuditoria>()
 
         if (socioItem.fechaRegistro > 0) {

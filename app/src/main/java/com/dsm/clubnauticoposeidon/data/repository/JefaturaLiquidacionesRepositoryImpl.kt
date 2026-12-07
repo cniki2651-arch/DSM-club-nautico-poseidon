@@ -26,8 +26,12 @@ class JefaturaLiquidacionesRepositoryImpl(
                 return@addSnapshotListener
             }
             val lista = snapshot?.documents?.mapNotNull { doc ->
-                val item = doc.toObject(SolicitudBajaLiquidacion::class.java)
-                item?.copy(id = doc.id)
+                if (doc.id == "seed_placeholder") return@mapNotNull null
+                try {
+                    doc.toObject(SolicitudBajaLiquidacion::class.java)?.copy(id = doc.id)
+                } catch (_: Exception) {
+                    null
+                }
             }?.sortedByDescending { it.fechaSolicitud } ?: emptyList()
 
             trySend(lista)

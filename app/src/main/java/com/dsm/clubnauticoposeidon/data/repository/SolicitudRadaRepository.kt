@@ -1,6 +1,5 @@
 package com.dsm.clubnauticoposeidon.data.repository
 
-
 import com.dsm.clubnauticoposeidon.model.Asignacion
 import com.dsm.clubnauticoposeidon.model.Embarcacion
 import com.dsm.clubnauticoposeidon.model.EstadoRada
@@ -26,16 +25,22 @@ class SolicitudRadaRepository {
                 close(error)
                 return@addSnapshotListener
             }
-            trySend(snapshot?.toObjects(SolicitudRada::class.java) ?: emptyList())
+            val lista = snapshot?.documents?.mapNotNull { doc ->
+                if (doc.id == "seed_placeholder") return@mapNotNull null
+                try {
+                    doc.toObject(SolicitudRada::class.java)?.copy(id = doc.id)
+                } catch (_: Exception) {
+                    null
+                }
+            } ?: emptyList()
+            trySend(lista)
         }
         awaitClose { listener.remove() }
     }
 
-    // Solicitudes de un socio (todas)
     fun observarPorDni(dni: String): Flow<List<SolicitudRada>> =
         observar(ref.whereEqualTo("dni_socio", dni))
 
-    // Bandeja del naviero
     fun observarPendientes(): Flow<List<SolicitudRada>> =
         observar(ref.whereEqualTo("estado", EstadoSolicitud.PENDIENTE))
 
@@ -69,7 +74,6 @@ class SolicitudRadaRepository {
         ).await()
     }
 
-    // Aprueba: crea la asignación, ocupa la rada y cierra la solicitud, todo en una transacción
     suspend fun aprobar(solicitud: SolicitudRada, radaId: String) {
         val solDoc = ref.document(solicitud.id)
         val radaDoc = radasRef.document(radaId)

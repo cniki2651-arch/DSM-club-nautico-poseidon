@@ -17,9 +17,6 @@ class AveriasRepository {
     private val coleccionReportes = firestore.collection("reportes_averias")
     private val coleccionEmbarcaciones = firestore.collection("embarcaciones")
 
-    /**
-     * Guarda un nuevo reporte de avería evaluado por el operario.
-     */
     suspend fun guardarReporte(reporte: EvaluacionAveria): String {
         val user = auth.currentUser
         val email = user?.email.orEmpty()
@@ -33,7 +30,6 @@ class AveriasRepository {
 
         val docRef = coleccionReportes.add(reporteAjustado).await()
 
-        // Si este reporte proviene de un reporte de daño de un socio, vincularlo
         if (reporte.reporteDanioId.isNotBlank()) {
             try {
                 ReporteDanioRepository().vincularEvaluacion(reporte.reporteDanioId, docRef.id)
@@ -43,9 +39,6 @@ class AveriasRepository {
         return docRef.id
     }
 
-    /**
-     * Escucha en tiempo real la lista de reportes ordenados por fecha descendente.
-     */
     fun observarReportes(): Flow<List<EvaluacionAveria>> = callbackFlow {
         val listener = coleccionReportes
             .orderBy("fecha_registro", Query.Direction.DESCENDING)
@@ -55,30 +48,34 @@ class AveriasRepository {
                     return@addSnapshotListener
                 }
                 val lista = snapshot?.documents?.mapNotNull { doc ->
-                    doc.toObject(EvaluacionAveria::class.java)?.copy(id = doc.id)
+                    if (doc.id == "seed_placeholder") return@mapNotNull null
+                    try {
+                        doc.toObject(EvaluacionAveria::class.java)?.copy(id = doc.id)
+                    } catch (_: Exception) {
+                        null
+                    }
                 }.orEmpty()
                 trySend(lista)
             }
         awaitClose { listener.remove() }
     }
 
-    /**
-     * Obtiene todas las embarcaciones registradas para el selector de yates.
-     */
     suspend fun obtenerEmbarcaciones(): List<Embarcacion> {
         return try {
             val snapshot = coleccionEmbarcaciones.get().await()
             snapshot.documents.mapNotNull { doc ->
-                doc.toObject(Embarcacion::class.java)?.copy(id = doc.id)
+                if (doc.id == "seed_placeholder") return@mapNotNull null
+                try {
+                    doc.toObject(Embarcacion::class.java)?.copy(id = doc.id)
+                } catch (_: Exception) {
+                    null
+                }
             }.sortedBy { it.nombreNave.lowercase() }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
 
-    /**
-     * Actualiza el estado de una avería (ej. "en_reparacion", "resuelto").
-     */
     suspend fun actualizarEstado(reporteId: String, nuevoEstado: String) {
         coleccionReportes.document(reporteId)
             .update("estado", nuevoEstado)

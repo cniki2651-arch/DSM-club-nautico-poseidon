@@ -28,7 +28,12 @@ class ZarpeRepository {
             .await()
 
         val doc = query.documents.firstOrNull() ?: return null
-        return doc.toObject(SolicitudZarpe::class.java)?.copy(id = doc.id)
+        if (doc.id == "seed_placeholder") return null
+        return try {
+            doc.toObject(SolicitudZarpe::class.java)?.copy(id = doc.id)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     suspend fun obtenerUsuarioActual(userId: String): DocumentSnapshot {
@@ -71,7 +76,8 @@ class ZarpeRepository {
                     close(error)
                     return@addSnapshotListener
                 }
-                val lista = snapshot?.documents?.map { doc ->
+                val lista = snapshot?.documents?.mapNotNull { doc ->
+                    if (doc.id == "seed_placeholder") return@mapNotNull null
                     Tripulante(
                         id = doc.id,
                         nombreCompleto = doc.getString("nombreCompleto") ?: "",

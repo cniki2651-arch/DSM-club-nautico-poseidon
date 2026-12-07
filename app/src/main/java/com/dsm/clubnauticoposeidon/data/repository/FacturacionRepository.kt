@@ -56,8 +56,12 @@ class FacturacionRepository(
     suspend fun obtenerSocios(): List<UsuarioGestion> = try {
         val snapshot = usuariosRef.get().await()
         snapshot.documents.mapNotNull { doc ->
-            val u = doc.toObject(UsuarioGestion::class.java)
-            u?.copy(id = doc.id)
+            if (doc.id == "seed_placeholder") return@mapNotNull null
+            try {
+                doc.toObject(UsuarioGestion::class.java)?.copy(id = doc.id)
+            } catch (_: Exception) {
+                null
+            }
         }.filter {
             it.rol.equals("socio", ignoreCase = true) ||
                     it.estado.equals("aprobado", ignoreCase = true)
@@ -410,13 +414,14 @@ class FacturacionRepository(
                 trySend(emptyList())
                 return@addSnapshotListener
             }
-            val lista = snapshot?.documents?.mapNotNull { doc ->
-                try {
-                    doc.toObject(FacturaMensual::class.java)?.apply { id = doc.id }
-                } catch (e: Exception) {
-                    null
-                }
-            }.orEmpty().sortedByDescending { it.fechaEmision }
+                val lista = snapshot?.documents?.mapNotNull { doc ->
+                    if (doc.id == "seed_placeholder") return@mapNotNull null
+                    try {
+                        doc.toObject(FacturaMensual::class.java)?.copy(id = doc.id)
+                    } catch (_: Exception) {
+                        null
+                    }
+                }.orEmpty().sortedByDescending { it.fechaEmision }
             trySend(lista)
         }
         awaitClose { listener.remove() }
@@ -441,9 +446,10 @@ class FacturacionRepository(
                     return@addSnapshotListener
                 }
                 val lista = snapshot?.documents?.mapNotNull { doc ->
+                    if (doc.id == "seed_placeholder") return@mapNotNull null
                     try {
-                        doc.toObject(FacturaMensual::class.java)?.apply { id = doc.id }
-                    } catch (e: Exception) {
+                        doc.toObject(FacturaMensual::class.java)?.copy(id = doc.id)
+                    } catch (_: Exception) {
                         null
                     }
                 }.orEmpty().sortedByDescending { it.fechaEmision }

@@ -20,8 +20,18 @@ class RadaRepository {
     private val asignacionesRef = db.collection("asignaciones")
     private val embarcacionesRef = db.collection("embarcaciones")
 
-    suspend fun obtenerRadas(): List<Rada> =
-        radasRef.get().await().toObjects(Rada::class.java)
+    suspend fun obtenerRadas(): List<Rada> = try {
+        radasRef.get().await().documents.mapNotNull { doc ->
+            if (doc.id == "seed_placeholder") return@mapNotNull null
+            try {
+                doc.toObject(Rada::class.java)?.copy(id = doc.id)
+            } catch (_: Exception) {
+                null
+            }
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
 
     fun observarRadas(): Flow<List<Rada>> = callbackFlow {
         val listener = radasRef.addSnapshotListener { snapshot, error ->
@@ -29,19 +39,38 @@ class RadaRepository {
                 close(error)
                 return@addSnapshotListener
             }
-            trySend(snapshot?.toObjects(Rada::class.java) ?: emptyList())
+            val lista = snapshot?.documents?.mapNotNull { doc ->
+                if (doc.id == "seed_placeholder") return@mapNotNull null
+                try {
+                    doc.toObject(Rada::class.java)?.copy(id = doc.id)
+                } catch (_: Exception) {
+                    null
+                }
+            } ?: emptyList()
+            trySend(lista)
         }
         awaitClose { listener.remove() }
     }
 
-    suspend fun obtenerEmbarcacion(matricula: String): Embarcacion? =
+    suspend fun obtenerEmbarcacion(matricula: String): Embarcacion? = try {
         embarcacionesRef
             .whereEqualTo("matricula", matricula.trim().uppercase())
             .limit(1)
             .get()
             .await()
-            .toObjects(Embarcacion::class.java)
+            .documents
+            .mapNotNull { doc ->
+                if (doc.id == "seed_placeholder") return@mapNotNull null
+                try {
+                    doc.toObject(Embarcacion::class.java)?.copy(id = doc.id)
+                } catch (_: Exception) {
+                    null
+                }
+            }
             .firstOrNull()
+    } catch (_: Exception) {
+        null
+    }
 
     suspend fun guardarAsignacion(asignacion: Asignacion) {
         val radaDoc = radasRef.document(asignacion.radaAsignada)
@@ -89,12 +118,28 @@ class RadaRepository {
         fun parsear(texto: String): LocalDate? =
             runCatching { LocalDate.parse(texto, formato) }.getOrNull()
 
-        val asignaciones = asignacionesRef.get().await().toObjects(Asignacion::class.java)
-        val naves = embarcacionesRef.get().await()
-            .toObjects(Embarcacion::class.java)
+        val asignaciones = asignacionesRef.get().await().documents.mapNotNull { doc ->
+            if (doc.id == "seed_placeholder") return@mapNotNull null
+            try {
+                doc.toObject(Asignacion::class.java)?.copy(id = doc.id)
+            } catch (_: Exception) {
+                null
+            }
+        }
+        val naves = embarcacionesRef.get().await().documents
+            .mapNotNull { doc ->
+                if (doc.id == "seed_placeholder") return@mapNotNull null
+                try {
+                    doc.toObject(Embarcacion::class.java)?.copy(id = doc.id)
+                } catch (_: Exception) {
+                    null
+                }
+            }
             .associateBy { it.matricula }
+
         val socios = db.collection("usuarios").get().await().documents
             .mapNotNull { doc ->
+                if (doc.id == "seed_placeholder") return@mapNotNull null
                 val dni = doc.getString("dni") ?: return@mapNotNull null
                 val nombre = "${doc.getString("nombre").orEmpty()} ${doc.getString("apellidos").orEmpty()}".trim()
                 dni to nombre

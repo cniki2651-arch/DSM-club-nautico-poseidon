@@ -22,7 +22,7 @@ class SecretariaBajasRepositoryImpl(
                 return@addSnapshotListener
             }
             val lista = snapshot?.documents?.mapNotNull { doc ->
-                val item = doc.toObject(SolicitudBajaLiquidacion::class.java)
+                val item = runCatching { doc.toObject(SolicitudBajaLiquidacion::class.java) }.getOrNull()
                 item?.copy(id = doc.id)
             }?.sortedByDescending { it.fechaSolicitud } ?: emptyList()
 
@@ -124,8 +124,7 @@ class SecretariaBajasRepositoryImpl(
 
             val snapshot = usuariosRef.get().await()
             snapshot.documents.mapNotNull { doc ->
-                val u = doc.toObject(UsuarioGestion::class.java)?.copy(id = doc.id)
-                u
+                runCatching { doc.toObject(UsuarioGestion::class.java)?.copy(id = doc.id) }.getOrNull()
             }.filter { u ->
                 val esSocio = u.rol == "socio" || u.rol == "aprobado"
                 val activo = u.estado.lowercase() != "baja" && u.estado.lowercase() != "inactivo"

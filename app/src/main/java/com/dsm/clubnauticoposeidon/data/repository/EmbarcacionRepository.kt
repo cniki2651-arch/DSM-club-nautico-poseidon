@@ -8,14 +8,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
-// Embarcaciones del socio en Firestore: listar, registrar (pantalla Mis naves)
 class EmbarcacionRepository {
 
     private val auth = FirebaseAuth.getInstance()
     private val firestore = FirebaseFirestore.getInstance()
     private val coleccion = firestore.collection("embarcaciones")
 
-    // Busca el DNI del usuario logueado en la colección "usuarios"
     suspend fun obtenerDniActual(): String? {
         val uid = auth.currentUser?.uid ?: return null
 
@@ -30,7 +28,6 @@ class EmbarcacionRepository {
         return porCampo.documents.firstOrNull()?.get("dni")?.toString()
     }
 
-    // Escucha en tiempo real las naves del socio
     fun observarNaves(dni: String): Flow<List<Embarcacion>> = callbackFlow {
         val registro = coleccion
             .whereEqualTo("dni_socio", dni)
@@ -39,14 +36,19 @@ class EmbarcacionRepository {
                     close(error)
                     return@addSnapshotListener
                 }
-                val naves = snapshot?.toObjects(Embarcacion::class.java).orEmpty()
-                    .sortedBy { it.nombreNave.lowercase() }
+                val naves = snapshot?.documents?.mapNotNull { doc ->
+                    if (doc.id == "seed_placeholder") return@mapNotNull null
+                    try {
+                        doc.toObject(Embarcacion::class.java)?.copy(id = doc.id)
+                    } catch (_: Exception) {
+                        null
+                    }
+                }.orEmpty().sortedBy { it.nombreNave.lowercase() }
                 trySend(naves)
             }
         awaitClose { registro.remove() }
     }
 
-    // Registra una nave nueva; la matrícula no se puede repetir
     suspend fun registrarNave(
         dni: String,
         matricula: String,

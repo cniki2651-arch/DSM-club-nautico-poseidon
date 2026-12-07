@@ -20,8 +20,12 @@ class GestionUsuariosRepositoryImpl(
                 return@addSnapshotListener
             }
             val lista = snapshot?.documents?.mapNotNull { doc ->
-                val u = doc.toObject(UsuarioGestion::class.java)
-                u?.copy(id = doc.id)
+                if (doc.id == "seed_placeholder") return@mapNotNull null
+                try {
+                    doc.toObject(UsuarioGestion::class.java)?.copy(id = doc.id)
+                } catch (_: Exception) {
+                    null
+                }
             } ?: emptyList()
             trySend(lista)
         }

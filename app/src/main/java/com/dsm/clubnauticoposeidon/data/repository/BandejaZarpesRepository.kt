@@ -20,8 +20,13 @@ class BandejaZarpesRepository {
                     close(error)
                     return@addSnapshotListener
                 }
-                val lista = snapshot?.documents?.map { doc ->
-                    doc.toObject(SolicitudZarpe::class.java)?.copy(id = doc.id) ?: SolicitudZarpe(id = doc.id)
+                val lista = snapshot?.documents?.mapNotNull { doc ->
+                    if (doc.id == "seed_placeholder") return@mapNotNull null
+                    try {
+                        doc.toObject(SolicitudZarpe::class.java)?.copy(id = doc.id)
+                    } catch (_: Exception) {
+                        null
+                    }
                 } ?: emptyList()
                 trySend(lista)
             }
@@ -35,7 +40,8 @@ class BandejaZarpesRepository {
                     close(error)
                     return@addSnapshotListener
                 }
-                val lista = snapshot?.documents?.map { doc ->
+                val lista = snapshot?.documents?.mapNotNull { doc ->
+                    if (doc.id == "seed_placeholder") return@mapNotNull null
                     Tripulante(
                         id = doc.id,
                         nombreCompleto = doc.getString("nombreCompleto") ?: "",

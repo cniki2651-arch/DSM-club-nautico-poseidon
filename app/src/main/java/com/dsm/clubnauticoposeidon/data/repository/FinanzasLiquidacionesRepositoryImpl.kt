@@ -27,7 +27,12 @@ class FinanzasLiquidacionesRepositoryImpl(
                 return@addSnapshotListener
             }
             val lista = snapshot?.documents?.mapNotNull { doc ->
-                doc.toObject(SolicitudBajaLiquidacion::class.java)?.copy(id = doc.id)
+                if (doc.id == "seed_placeholder") return@mapNotNull null
+                try {
+                    doc.toObject(SolicitudBajaLiquidacion::class.java)?.copy(id = doc.id)
+                } catch (_: Exception) {
+                    null
+                }
             }?.sortedByDescending { it.fechaSolicitud } ?: emptyList()
 
             trySend(lista)
@@ -74,15 +79,19 @@ class FinanzasLiquidacionesRepositoryImpl(
             if (socioId.isNotBlank()) {
                 val snap1 = facturasRef.whereEqualTo("socio_uid", socioId).get().await()
                 snap1.documents.forEach { doc ->
-                    val f = doc.toObject(FacturaMensual::class.java)?.copy(id = doc.id)
-                    if (f != null) encontradas[f.id] = f
+                    if (doc.id != "seed_placeholder") {
+                        val f = runCatching { doc.toObject(FacturaMensual::class.java)?.copy(id = doc.id) }.getOrNull()
+                        if (f != null) encontradas[f.id] = f
+                    }
                 }
             }
             if (dni.isNotBlank()) {
                 val snap2 = facturasRef.whereEqualTo("socio_dni", dni).get().await()
                 snap2.documents.forEach { doc ->
-                    val f = doc.toObject(FacturaMensual::class.java)?.copy(id = doc.id)
-                    if (f != null) encontradas[f.id] = f
+                    if (doc.id != "seed_placeholder") {
+                        val f = runCatching { doc.toObject(FacturaMensual::class.java)?.copy(id = doc.id) }.getOrNull()
+                        if (f != null) encontradas[f.id] = f
+                    }
                 }
             }
         } catch (_: Exception) {

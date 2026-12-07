@@ -136,9 +136,8 @@ class SelectorEmbarcacionViewModel(private val app: Application) : AndroidViewMo
             .whereEqualTo("estado", "activa")
             .limit(1)
             .addSnapshotListener { snapshot, _ ->
-                val radaId = snapshot?.documents?.firstOrNull()
-                    ?.toObject(Asignacion::class.java)
-                    ?.radaAsignada
+                val doc = snapshot?.documents?.firstOrNull()
+                val radaId = if (doc?.id == "seed_placeholder") null else runCatching { doc?.toObject(Asignacion::class.java)?.radaAsignada }.getOrNull()
                 trySend(radaId.orEmpty())
             }
         awaitClose { escucha.remove() }
@@ -147,7 +146,8 @@ class SelectorEmbarcacionViewModel(private val app: Application) : AndroidViewMo
     private fun datosRada(radaId: String): Flow<Rada> = callbackFlow {
         val escucha = db.collection("radas").document(radaId)
             .addSnapshotListener { doc, _ ->
-                trySend(doc?.toObject(Rada::class.java) ?: Rada(id = radaId, codigo = radaId))
+                val rada = if (doc?.id == "seed_placeholder") null else runCatching { doc?.toObject(Rada::class.java) }.getOrNull()
+                trySend(rada ?: Rada(id = radaId, codigo = radaId))
             }
         awaitClose { escucha.remove() }
     }

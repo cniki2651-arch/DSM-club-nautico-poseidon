@@ -19,12 +19,6 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Menú de cada módulo (catering, limpieza...) desde Firestore, con copia en Room (HU06):
- *  - Mientras Firestore no responde (o no hay conexión) se muestra lo guardado en el celular.
- *  - Cada vez que Firestore entrega datos reales, la copia local se actualiza.
- * Si [context] es null funciona como antes, solo con Firestore.
- */
 class CatalogoRepository(private val context: Context? = null) {
 
     private val ref = FirebaseFirestore.getInstance().collection("catalogo_servicios")
@@ -33,7 +27,6 @@ class CatalogoRepository(private val context: Context? = null) {
         val dao = context?.let { AppDatabase.get(it).catalogoDao() }
         val nubeLista = AtomicBoolean(false)
 
-        // 1) Lo guardado en el celular, solo hasta que llegue algo de Firestore
         val trabajoLocal = dao?.let { d ->
             launch {
                 combine(d.observarPorModulo(modulo), d.observarCategorias()) { servicios, categorias ->
@@ -45,13 +38,11 @@ class CatalogoRepository(private val context: Context? = null) {
             }
         }
 
-        // 2) Firestore
         val escucha = ref
             .whereEqualTo("modulo", modulo)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e("CATALOGO_REPO", "Error leyendo catálogo de $modulo", error)
-                    // Con copia local se sigue mostrando; sin ella se avisa del error
                     if (dao == null) {
                         close(error)
                     } else {
@@ -61,10 +52,17 @@ class CatalogoRepository(private val context: Context? = null) {
                 }
                 if (snapshot == null) return@addSnapshotListener
 
-                val platos = snapshot.toObjects(Plato::class.java).filter { it.disponible }
+                val platos = snapshot.documents.mapNotNull { doc ->
+                    if (doc.id == "seed_placeholder") return@mapNotNull null
+                    try {
+                        doc.toObject(Plato::class.java)?.copy(id = doc.id)
+                    } catch (_: Exception) {
+                        null
+                    }
+                }.filter { it.disponible }
+
                 val deCache = snapshot.metadata.isFromCache
 
-                // Sin conexión y sin nada en la caché de Firestore: se deja lo que haya en Room
                 if (deCache && platos.isEmpty()) return@addSnapshotListener
 
                 nubeLista.set(true)
@@ -80,14 +78,12 @@ class CatalogoRepository(private val context: Context? = null) {
         }
     }
 
-    /** Deja la copia local igual a lo que hay en Firestore para ese módulo. */
     private suspend fun espejar(dao: CatalogoDao, modulo: String, platos: List<Plato>) {
         try {
             val vigentes = platos.filter { it.id.isNotBlank() }
             if (vigentes.isEmpty()) {
                 dao.borrarServiciosDelModulo(modulo)
             } else {
-                // Primero las categorías y luego los servicios (clave foránea)
                 dao.guardarCategorias(
                     vigentes.map { it.categoria }.distinctBy { it.aIdCategoria() }.map { cat ->
                         CategoriaServicioEntity(id = cat.aIdCategoria(), nombre = cat.nombreCategoria())
@@ -102,8 +98,6 @@ class CatalogoRepository(private val context: Context? = null) {
         }
     }
 }
-
-// ───────────────────────── Conversiones Plato <-> Room ─────────────────────────
 
 private fun String.nombreCategoria(): String = trim().ifBlank { "Sin categoría" }
 

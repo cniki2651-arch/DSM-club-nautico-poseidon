@@ -172,8 +172,9 @@ class HistorialConsumosViewModel(app: Application) : AndroidViewModel(app) {
                         return@addSnapshotListener
                     }
                     _facturas.value = snapshot?.documents?.mapNotNull { doc ->
+                        if (doc.id == "seed_placeholder") return@mapNotNull null
                         runCatching {
-                            doc.toObject(FacturaMensual::class.java)?.apply { id = doc.id }
+                            doc.toObject(FacturaMensual::class.java)?.copy(id = doc.id)
                         }.getOrNull()
                     }.orEmpty().sortedByDescending { it.fechaEmision }
                     _errorFacturas.value = null

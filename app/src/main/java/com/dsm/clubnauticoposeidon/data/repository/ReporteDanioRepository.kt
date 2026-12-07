@@ -78,6 +78,7 @@ class ReporteDanioRepository {
                         return@addSnapshotListener
                     }
                     val lista = snapshot?.documents?.mapNotNull { doc ->
+                        if (doc.id == "seed_placeholder") return@mapNotNull null
                         try {
                             doc.toObject(ReporteDanio::class.java)?.copy(id = doc.id)
                         } catch (e: Exception) {

@@ -302,7 +302,7 @@ fun HomeOperacionesScreen(
                             titulo = "Historial de Tránsito",
                             descripcion = "Registro de entradas, salidas y bitácora",
                             icono = Icons.Default.History,
-                            destacado = false,
+                            destacado = true,
                             onClick = onNavigateToHistorial
                         )
                     }
